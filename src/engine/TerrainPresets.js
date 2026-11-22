@@ -39,7 +39,7 @@ export const TERRAIN_PRESETS = [
     id: 'steep_deep',
     name: 'Steep & Deep',
     icon: '⛷️',
-    description: 'Extreme vertical chutes & deep powder bowls',
+    description: 'Towering 8,000ft peaks, extreme vertical chutes & powder bowls',
     seaLevel: 0,
     snowPack: 95,
     baseElevation: 0

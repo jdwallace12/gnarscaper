@@ -355,7 +355,7 @@ function _generateRollingHills(seed = Math.random() * 1000) {
   }
 }
 
-// Preset: Steep & Deep (sustained mountain face, powder bowls, vertical chutes)
+// Preset: Steep & Deep (massive 8,000ft alpine relief, sustained vertical fall line, powder bowls & chutes)
 function _generateSteepDeep(seed = Math.random() * 1000) {
   const res = resolution;
   const sX = seed * 0.92;
@@ -367,28 +367,36 @@ function _generateSteepDeep(seed = Math.random() * 1000) {
       const nx = x / res;
       const nz = z / res;
 
+      // Domain warping for natural organic mountain topography
       const wX = fbm((nx + seed) * 3.2, (nz + seed) * 3.2, 4, 2.0, 0.5) * 0.16;
       const wZ = fbm((nx + seed + 60) * 3.2, (nz + seed + 60) * 3.2, 4, 2.0, 0.5) * 0.16;
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
-      // Consistent sustained fall line down the entire face
+      // Consistent sustained fall line down the entire face (0 at valley, 1 at summit ridge)
       let fallLine = isDiagonalA ? (1.0 - (wnx * 0.55 + wnz * 0.55)) : (1.0 - ((1 - wnx) * 0.55 + wnz * 0.55));
       fallLine = Math.max(0, Math.min(1, fallLine));
 
-      // Massive vertical drop from peak to valley floor
-      const verticalDrop = Math.pow(fallLine, 1.2) * 115.0;
+      // Massive vertical drop from peak to valley floor (~620 units = 6,200 ft vertical relief)
+      const verticalDrop = Math.pow(fallLine, 1.3) * 620.0;
 
-      // Carved powder chutes, rock bands, and pillows
-      const chutes = ridgedNoise((wnx + sX) * 4.5, (wnz + sZ) * 4.5, 5, 2.2, 0.55) * 32.0;
-      const pillows = fbm((wnx + sX) * 6.5, (wnz + sZ) * 6.5, 4, 2.0, 0.45) * 20.0;
-      const microRollers = fbm((wnx + sX) * 13.0, (wnz + sZ) * 13.0, 3, 2.0, 0.4) * 6.0;
+      // Towering horn peaks, razor-sharp summit arêtes, and headwalls (up to ~160 units)
+      const hornNoise = ridgedNoise((wnx + sX) * 3.6, (wnz + sZ) * 3.6, 5, 2.2, 0.55);
+      const horns = Math.pow(hornNoise, 1.4) * 155.0 * (0.2 + fallLine * 0.8);
 
-      const slopeDetail = (chutes + pillows + microRollers) * (0.3 + fallLine * 0.7);
+      // Deep carved powder chutes & couloirs
+      const chutes = ridgedNoise((wnx + sX) * 5.2, (wnz + sZ) * 5.2, 5, 2.2, 0.5) * 65.0 * (0.3 + fallLine * 0.7);
 
-      const totalH = 5.0 + verticalDrop + slopeDetail;
+      // Rolling powder bowls, pillows & benches
+      const pillows = fbm((wnx + sX) * 7.5, (wnz + sZ) * 7.5, 4, 2.0, 0.45) * 45.0 * (0.3 + fallLine * 0.7);
 
-      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      // Micro terrain rollers and wind lips
+      const microRollers = fbm((wnx + sX) * 15.0, (wnz + sZ) * 15.0, 3, 2.0, 0.4) * 12.0 * (0.2 + fallLine * 0.8);
+
+      const totalH = 8.0 + verticalDrop + horns + chutes + pillows + microRollers;
+
+      // Edge falloff to keep edges clean without clipping the summit
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 8), 1 - Math.pow(2 * nz - 1, 8));
       heightmap[z * res + x] = Math.max(0, totalH * edge);
     }
   }
