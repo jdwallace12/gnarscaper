@@ -1,8 +1,9 @@
 import { TOOLS } from '../tools/tools.js';
+import { TERRAIN_PRESETS } from '../engine/TerrainPresets.js';
 
 export class UI {
-  constructor({ onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart }) {
-    this.callbacks = { onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart };
+  constructor({ onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset }) {
+    this.callbacks = { onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset };
     this.activeToolKey = 'raise';
     this.presetKeys = ['golden', 'noon', 'sunset', 'night'];
     this.currentPresetIdx = 0;
@@ -98,6 +99,17 @@ export class UI {
   setUndoRedoState(canUndo, canRedo) {
     this.undoBtn.classList.toggle('disabled', !canUndo);
     this.redoBtn.classList.toggle('disabled', !canRedo);
+  }
+
+  setActiveTerrainPreset(presetId) {
+    if (!this.presetButtons) return;
+    Object.entries(this.presetButtons).forEach(([id, btn]) => {
+      if (id === presetId) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
   }
 
   setSeaLevelSlider(val) {
@@ -325,6 +337,33 @@ export class UI {
       this.callbacks.onTreeDensity(v);
     });
     this.treeDensitySlider.parentElement.style.marginBottom = '15px';
+
+    sidebar.appendChild(this._divider());
+
+    // Terrain Presets
+    const presetSectionLabel = document.createElement('div');
+    presetSectionLabel.className = 'section-label';
+    presetSectionLabel.textContent = 'Terrain Styles';
+    sidebar.appendChild(presetSectionLabel);
+
+    const presetGrid = document.createElement('div');
+    presetGrid.className = 'terrain-preset-grid';
+
+    this.presetButtons = {};
+    TERRAIN_PRESETS.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'terrain-preset-btn';
+      btn.innerHTML = `<span class="preset-icon">${p.icon}</span><span class="preset-name">${p.name}</span>`;
+      btn.title = `${p.name}: ${p.description}`;
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onGeneratePreset) {
+          this.callbacks.onGeneratePreset(p.id);
+        }
+      });
+      this.presetButtons[p.id] = btn;
+      presetGrid.appendChild(btn);
+    });
+    sidebar.appendChild(presetGrid);
 
     sidebar.appendChild(this._divider());
 

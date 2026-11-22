@@ -71,7 +71,7 @@ export class Terrain {
       this._applyBuffersToMesh(msg.heightmap, msg.colors);
     }
 
-    if (msg.type === 'init_done') {
+    if (msg.type === 'init_done' || msg.type === 'preset_done') {
       this.onInitListeners.forEach(cb => cb(msg));
     }
   }
@@ -250,6 +250,18 @@ export class Terrain {
       isStart,
       noiseAmount,
       toolState: this._toolState
+    });
+  }
+
+  /** Generate a procedural preset terrain */
+  generatePreset(presetId, seaLevel = 1, snowPack = 100) {
+    this.seaLevel = seaLevel;
+    this.snowPack = snowPack;
+    this.worker.postMessage({
+      type: 'generatePreset',
+      preset: presetId,
+      seaLevel: this.seaLevel,
+      snowPack: this.snowPack
     });
   }
 

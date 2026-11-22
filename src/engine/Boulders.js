@@ -75,9 +75,9 @@ export class Boulders {
 
        const { gx, gz } = this.terrain.worldToGrid(tx, tz);
        if (gx < 0 || gx >= this.terrain.resolution || gz < 0 || gz >= this.terrain.resolution) continue;
-       const height = this.terrain.getHeight(gx, gz);
+       const height = this.terrain.getInterpolatedHeight(tx, tz);
 
-       if (height < -0.5) continue; // no boulders fully underwater usually
+       if (height < -0.5 || height <= seaLevel + 0.5) continue; // no boulders fully underwater usually
 
        const isSnowy = height >= (seaLevel + 37);
        const variantIdx = Math.floor(Math.random() * BOULDER_VARIANTS.length);
@@ -183,8 +183,7 @@ export class Boulders {
         if (dx * dx + dz * dz > radSq) continue;
       }
 
-      const { gx, gz } = this.terrain.worldToGrid(b.worldX, b.worldZ);
-      const h = this.terrain.getHeight(gx, gz);
+      const h = this.terrain.getInterpolatedHeight(b.worldX, b.worldZ);
       const isSnowy = h >= (seaLevel + 37);
 
       if (h !== b.height || isSnowy !== b.isSnowy) {
@@ -206,6 +205,10 @@ export class Boulders {
   clear() {
     this.boulders = [];
     this.boulderIMs.forEach(im => im.count = 0);
+    this.boulderIMs.forEach(im => {
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    });
   }
 
   loadBoulders(data, seaLevel = 0) {
@@ -213,7 +216,7 @@ export class Boulders {
     for (const d of data) {
        const { gx, gz } = this.terrain.worldToGrid(d.worldX, d.worldZ);
        if (gx < 0 || gx >= this.terrain.resolution || gz < 0 || gz >= this.terrain.resolution) continue;
-       const height = this.terrain.getHeight(gx, gz);
+       const height = this.terrain.getInterpolatedHeight(d.worldX, d.worldZ);
 
        const isSnowy = height >= (seaLevel + 37);
        const bData = {

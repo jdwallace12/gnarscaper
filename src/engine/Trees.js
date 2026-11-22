@@ -124,9 +124,9 @@ export class Trees {
 
       const { gx, gz } = this.terrain.worldToGrid(tx, tz);
       if (gx < 0 || gx >= this.terrain.resolution || gz < 0 || gz >= this.terrain.resolution) continue;
-      const height = this.terrain.getHeight(gx, gz);
+      const height = this.terrain.getInterpolatedHeight(tx, tz);
 
-      if (height < -0.5) continue;
+      if (height < -0.5 || height <= seaLevel + 0.5) continue;
 
       const isSnowy = height >= (seaLevel + 37);
       let variantIdx;
@@ -271,8 +271,7 @@ export class Trees {
         if (dx * dx + dz * dz > radSq) continue;
       }
 
-      const { gx, gz } = this.terrain.worldToGrid(t.worldX, t.worldZ);
-      const h = this.terrain.getHeight(gx, gz);
+      const h = this.terrain.getInterpolatedHeight(t.worldX, t.worldZ);
       const isSnowy = h >= (seaLevel + 37);
 
       if (h !== t.height || isSnowy !== t.isSnowy) {
@@ -298,6 +297,11 @@ export class Trees {
     this.trees = [];
     this.trunkIM.count = 0;
     this.crownIMs.forEach(im => im.count = 0);
+    this.trunkIM.instanceMatrix.needsUpdate = true;
+    this.crownIMs.forEach(im => {
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    });
   }
 
   loadTrees(treesData, seaLevel = 0) {
@@ -305,7 +309,7 @@ export class Trees {
     for (const d of treesData) {
       const { gx, gz } = this.terrain.worldToGrid(d.x, d.z);
       if (gx < 0 || gx >= this.terrain.resolution || gz < 0 || gz >= this.terrain.resolution) continue;
-      const height = this.terrain.getHeight(gx, gz);
+      const height = this.terrain.getInterpolatedHeight(d.x, d.z);
 
       const isSnowy = height >= (seaLevel + 37);
       const variantIdx = d.variantIdx;

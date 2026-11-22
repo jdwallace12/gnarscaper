@@ -111,13 +111,14 @@ function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature =
 
 // ---- Noise utilities moved to noise.js ----
 
-function _generateInitialTerrain() {
+function _generateInitialTerrain(seedOffset = 0) {
   const res = resolution;
 
   // Random seed offsets so each map is unique
-  const seedX = Math.random() * 1000;
-  const seedZ = Math.random() * 1000;
-  const seedWarp = Math.random() * 1000;
+  const seed = seedOffset || Math.random() * 1000;
+  const seedX = seed;
+  const seedZ = seed * 1.37;
+  const seedWarp = seed * 0.81;
 
   // Choose a random diagonal direction for the mountain range
   const isDiagonalA = Math.random() > 0.5;
@@ -182,6 +183,238 @@ function _generateInitialTerrain() {
       const edgeZ = 1 - Math.pow(2 * nz - 1, 6);
       heightmap[z * res + x] *= Math.min(edgeX, edgeZ);
     }
+  }
+}
+
+// Preset: Giant Peaks (towering horn peaks, razor-sharp aretes, massive vertical relief)
+function _generateGiantPeaks(seed = Math.random() * 1000) {
+  const res = resolution;
+  const sX = seed * 0.73;
+  const sZ = seed * 1.37;
+  const sWarp = seed * 0.91;
+
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const nx = x / res;
+      const nz = z / res;
+
+      // Aggressive multi-octave domain warping
+      const wX = fbm((nx + sWarp) * 3.2, (nz + sWarp) * 3.2, 4, 2.0, 0.5) * 0.22;
+      const wZ = fbm((nx + sWarp + 120) * 3.2, (nz + sWarp + 120) * 3.2, 4, 2.0, 0.5) * 0.22;
+      const wnx = nx + wX;
+      const wnz = nz + wZ;
+
+      const cx = (wnx - 0.5) * 2;
+      const cz = (wnz - 0.5) * 2;
+      const centerDist = Math.sqrt(cx * cx + cz * cz);
+      const massifFalloff = Math.max(0, 1 - centerDist * 0.72);
+
+      // Razor sharp ridged multifractals
+      const ridge1 = ridgedNoise((wnx + sX) * 2.8, (wnz + sZ) * 2.8, 6, 2.2, 0.56);
+      const ridge2 = ridgedNoise((wnx + sX + 45) * 5.2, (wnz + sZ + 45) * 5.2, 5, 2.1, 0.52);
+      const baseFbm = fbm((wnx + sX) * 3.0, (wnz + sZ) * 3.0, 5, 2.0, 0.5);
+      const fineRock = fbm((wnx + sX) * 14.0, (wnz + sZ) * 14.0, 4, 2.0, 0.45);
+
+      // Exponential sharpening creates soaring alpine horns & cirque walls
+      const peakHeights = Math.pow(ridge1, 1.35) * 125.0 + Math.pow(ridge2, 1.5) * 38.0;
+      const valleys = baseFbm * 22.0 + fineRock * 10.0;
+
+      const totalH = 8.0 + (peakHeights + valleys) * (0.35 + massifFalloff * 0.65);
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      heightmap[z * res + x] = Math.max(0, totalH * edge);
+    }
+  }
+}
+
+// Preset: Alpine Lakes (glacial cirques, deep water tarns, towering granite headwalls)
+function _generateAlpineLakes(seed = Math.random() * 1000) {
+  const res = resolution;
+  const sX = seed * 0.81;
+  const sZ = seed * 1.19;
+
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const nx = x / res;
+      const nz = z / res;
+
+      const wX = fbm((nx + seed) * 3.0, (nz + seed) * 3.0, 3, 2.0, 0.5) * 0.12;
+      const wZ = fbm((nx + seed + 77) * 3.0, (nz + seed + 77) * 3.0, 3, 2.0, 0.5) * 0.12;
+      const wnx = nx + wX;
+      const wnz = nz + wZ;
+
+      // Towering mountain amphitheaters enclosing the lakes
+      const mtnBase = fbm((wnx + sX) * 2.8, (wnz + sZ) * 2.8, 6, 2.0, 0.5) * 52.0;
+      const mtnRidges = ridgedNoise((wnx + sX) * 3.4, (wnz + sZ) * 3.4, 5, 2.1, 0.55) * 65.0;
+      const detail = fbm((wnx + sX) * 12.0, (wnz + sZ) * 12.0, 3, 2.0, 0.4) * 8.0;
+
+      // Lake basins: deep U-shaped hollows carved below seaLevel (12)
+      // Lake 1: broad central glacial tarn
+      const d1 = Math.hypot((wnx - 0.46) * 1.3, (wnz - 0.48) * 0.9);
+      const lake1 = Math.max(0, 1 - d1 / 0.28);
+      const carve1 = lake1 * lake1 * (3 - 2 * lake1) * 52.0;
+
+      // Lake 2: high hanging tarn in eastern cirque
+      const d2 = Math.hypot((wnx - 0.72) * 1.1, (wnz - 0.32) * 1.1);
+      const lake2 = Math.max(0, 1 - d2 / 0.17);
+      const carve2 = lake2 * lake2 * (3 - 2 * lake2) * 42.0;
+
+      // Lake 3: southwestern fjord inlet
+      const d3 = Math.hypot((wnx - 0.26) * 1.2, (wnz - 0.68) * 1.0);
+      const lake3 = Math.max(0, 1 - d3 / 0.18);
+      const carve3 = lake3 * lake3 * (3 - 2 * lake3) * 38.0;
+
+      const totalMtn = 20.0 + mtnBase + mtnRidges + detail - (carve1 + carve2 + carve3);
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      heightmap[z * res + x] = Math.max(-6, totalMtn * edge);
+    }
+  }
+}
+
+// Preset: Islands (volcanic archipelago with sandy coastlines and ocean perimeter)
+function _generateIslands(seed = Math.random() * 1000) {
+  const res = resolution;
+  const sX = seed * 0.67;
+  const sZ = seed * 1.45;
+
+  // Island cluster: central volcanic peak + satellite islets
+  const islands = [
+    { cx: 0.48, cz: 0.48, r: 0.35, height: 90.0, volcanic: true },
+    { cx: 0.24, cz: 0.28, r: 0.19, height: 46.0, volcanic: false },
+    { cx: 0.74, cz: 0.70, r: 0.22, height: 54.0, volcanic: false },
+    { cx: 0.26, cz: 0.74, r: 0.17, height: 38.0, volcanic: false }
+  ];
+
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const nx = x / res;
+      const nz = z / res;
+
+      const wX = fbm((nx + seed) * 3.5, (nz + seed) * 3.5, 3, 2.0, 0.5) * 0.14;
+      const wZ = fbm((nx + seed + 90) * 3.5, (nz + seed + 90) * 3.5, 3, 2.0, 0.5) * 0.14;
+      const wnx = nx + wX;
+      const wnz = nz + wZ;
+
+      let maxLand = -14.0; // Deep ocean floor default
+      for (const isl of islands) {
+        const dist = Math.hypot(wnx - isl.cx, wnz - isl.cz);
+        const falloff = Math.max(0, 1 - dist / isl.r);
+        if (falloff > 0) {
+          const smoothFalloff = falloff * falloff * (3 - 2 * falloff);
+          
+          let landH = 0;
+          if (isl.volcanic) {
+            // Volcanic cone with crater caldera at top
+            const coneH = smoothFalloff * isl.height;
+            const craterDist = Math.hypot(wnx - isl.cx, wnz - isl.cz);
+            const crater = Math.max(0, 1 - craterDist / 0.05);
+            const craterCarve = crater * crater * 22.0;
+            const ridges = ridgedNoise((wnx + sX) * 4.0, (wnz + sZ) * 4.0, 4, 2.0, 0.5) * 24.0 * smoothFalloff;
+            landH = coneH - craterCarve + ridges;
+          } else {
+            const hills = fbm((wnx + sX) * 3.5, (wnz + sZ) * 3.5, 4, 2.0, 0.5) * 24.0;
+            landH = smoothFalloff * isl.height + hills * smoothFalloff;
+          }
+          maxLand = Math.max(maxLand, landH);
+        }
+      }
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 8), 1 - Math.pow(2 * nz - 1, 8));
+      heightmap[z * res + x] = maxLand * edge - (1 - edge) * 12.0;
+    }
+  }
+}
+
+// Preset: Rolling Hills (gentle undulating countryside, grassy swales & soft knolls)
+function _generateRollingHills(seed = Math.random() * 1000) {
+  const res = resolution;
+  const sX = seed * 0.55;
+  const sZ = seed * 1.25;
+
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const nx = x / res;
+      const nz = z / res;
+
+      const wX = fbm((nx + seed) * 1.8, (nz + seed) * 1.8, 3, 2.0, 0.5) * 0.08;
+      const wZ = fbm((nx + seed + 40) * 1.8, (nz + seed + 40) * 1.8, 3, 2.0, 0.5) * 0.08;
+      const wnx = nx + wX;
+      const wnz = nz + wZ;
+
+      // Low-frequency harmonic swells
+      const swell1 = fbm((wnx + sX) * 1.9, (wnz + sZ) * 1.9, 4, 1.8, 0.38);
+      const swell2 = fbm((wnx + sX + 80) * 3.8, (wnz + sZ + 80) * 3.8, 4, 1.8, 0.32);
+      const meadowDetail = fbm((wnx + sX) * 8.0, (wnz + sZ) * 8.0, 3, 2.0, 0.28) * 4.5;
+
+      const hillH = (swell1 * 28.0 + swell2 * 14.0 + meadowDetail + 15.0);
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      heightmap[z * res + x] = Math.max(0, hillH * edge);
+    }
+  }
+}
+
+// Preset: Steep & Deep (sustained mountain face, powder bowls, vertical chutes)
+function _generateSteepDeep(seed = Math.random() * 1000) {
+  const res = resolution;
+  const sX = seed * 0.92;
+  const sZ = seed * 1.33;
+  const isDiagonalA = (seed % 2) > 1.0;
+
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const nx = x / res;
+      const nz = z / res;
+
+      const wX = fbm((nx + seed) * 3.2, (nz + seed) * 3.2, 4, 2.0, 0.5) * 0.16;
+      const wZ = fbm((nx + seed + 60) * 3.2, (nz + seed + 60) * 3.2, 4, 2.0, 0.5) * 0.16;
+      const wnx = nx + wX;
+      const wnz = nz + wZ;
+
+      // Consistent sustained fall line down the entire face
+      let fallLine = isDiagonalA ? (1.0 - (wnx * 0.55 + wnz * 0.55)) : (1.0 - ((1 - wnx) * 0.55 + wnz * 0.55));
+      fallLine = Math.max(0, Math.min(1, fallLine));
+
+      // Massive vertical drop from peak to valley floor
+      const verticalDrop = Math.pow(fallLine, 1.2) * 115.0;
+
+      // Carved powder chutes, rock bands, and pillows
+      const chutes = ridgedNoise((wnx + sX) * 4.5, (wnz + sZ) * 4.5, 5, 2.2, 0.55) * 32.0;
+      const pillows = fbm((wnx + sX) * 6.5, (wnz + sZ) * 6.5, 4, 2.0, 0.45) * 20.0;
+      const microRollers = fbm((wnx + sX) * 13.0, (wnz + sZ) * 13.0, 3, 2.0, 0.4) * 6.0;
+
+      const slopeDetail = (chutes + pillows + microRollers) * (0.3 + fallLine * 0.7);
+
+      const totalH = 5.0 + verticalDrop + slopeDetail;
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      heightmap[z * res + x] = Math.max(0, totalH * edge);
+    }
+  }
+}
+
+function _generatePresetTerrain(preset, seed = Math.random() * 1000) {
+  switch (preset) {
+    case 'giant_peaks':
+      _generateGiantPeaks(seed);
+      break;
+    case 'alpine_lakes':
+      _generateAlpineLakes(seed);
+      break;
+    case 'islands':
+      _generateIslands(seed);
+      break;
+    case 'rolling_hills':
+      _generateRollingHills(seed);
+      break;
+    case 'steep_deep':
+      _generateSteepDeep(seed);
+      break;
+    case 'classic':
+    default:
+      _generateInitialTerrain(seed);
+      break;
   }
 }
 
@@ -451,5 +684,35 @@ self.onmessage = function (e) {
         colors: colors
       });
     }
+  }
+  else if (msg.type === 'generatePreset') {
+    baseSmoothHeightmap = null;
+    currentColors = null;
+    const { preset, seaLevel, snowPack, seed } = msg;
+    if (seaLevel !== undefined) currentSeaLevel = seaLevel;
+    if (snowPack !== undefined) currentSnowPack = snowPack;
+
+    heightmap.fill(0);
+    snowmap.fill(0);
+    grassmap.fill(0);
+
+    _generatePresetTerrain(preset, seed !== undefined ? seed : Math.random() * 1000);
+
+    for (let i = 0; i < heightmap.length; i++) {
+      if (isNaN(heightmap[i])) heightmap[i] = 0;
+      if (isNaN(snowmap[i])) snowmap[i] = 0;
+      if (isNaN(grassmap[i])) grassmap[i] = 0;
+    }
+
+    const colors = computeColors(currentSeaLevel);
+
+    self.postMessage({
+      type: 'preset_done',
+      preset: preset,
+      heightmap: new Float32Array(heightmap),
+      snowmap: new Float32Array(snowmap),
+      grassmap: new Float32Array(grassmap),
+      colors: colors
+    });
   }
 };

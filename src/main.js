@@ -26,6 +26,7 @@ import { PlayerSkier } from './engine/PlayerSkier.js';
 import { SnowGlints } from './engine/SnowGlints.js';
 import { Snowmobiles } from './engine/Snowmobiles.js';
 import { AvalancheSystem } from './engine/AvalancheSystem.js';
+import { TERRAIN_PRESETS } from './engine/TerrainPresets.js';
 
 // ---- Boot ----
 (async () => {
@@ -236,6 +237,9 @@ const ui = new UI({
     boulders.updatePositions(seaLevel);
     clouds.updatePositions(seaLevel);
   },
+  onGeneratePreset(presetId) {
+    doGeneratePreset(presetId);
+  },
 });
 
 playerSkier.onCameraViewChange = (firstPerson) => {
@@ -268,12 +272,52 @@ function generateInitialFoliage() {
 }
 
 let firstInit = true;
-terrain.addOnInitListener(() => {
+terrain.addOnInitListener((msg) => {
   if (firstInit) {
     firstInit = false;
     generateInitialFoliage();
+  } else if (msg && msg.type === 'preset_done') {
+    generateInitialFoliage();
+    water.updateDepthMap();
+    clouds.updatePositions(seaLevel);
+    trees.updatePositions(seaLevel);
+    boulders.updatePositions(seaLevel);
+    playerSkier.seaLevel = seaLevel;
   }
 });
+
+function doGeneratePreset(presetId) {
+  const presetConfig = TERRAIN_PRESETS.find(p => p.id === presetId);
+  if (!presetConfig) return;
+
+  history.push(terrain.snapshot());
+
+  seaLevel = presetConfig.seaLevel ?? 1;
+  currentBaseElevation = presetConfig.baseElevation ?? 0;
+  terrain.snowPack = presetConfig.snowPack ?? 80;
+
+  ui.setSeaLevelSlider(seaLevel);
+  ui.setBaseElevationSlider(currentBaseElevation);
+  ui.setSnowPackSlider(terrain.snowPack);
+  ui.setSmoothnessSlider(0);
+  ui.setActiveTerrainPreset(presetId);
+
+  water.setSeaLevel(seaLevel);
+  playerSkier.seaLevel = seaLevel;
+
+  trees.clear();
+  boulders.clear();
+  skiers.clear();
+  playerSkier.clearTrails();
+  avalanches.clear();
+  chairlifts.clear();
+  rivers.clear();
+
+  currentFileHandle = null;
+  ui.setUndoRedoState(history.canUndo(), history.canRedo());
+
+  terrain.generatePreset(presetId, seaLevel, terrain.snowPack);
+}
 
 const mobileMovement = { up: false, down: false, left: false, right: false };
 
