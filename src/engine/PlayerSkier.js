@@ -507,9 +507,8 @@ export class PlayerSkier {
         }
       }
     } else {
-      // High-performance Downhill GS Carving Physics
-      // Only apply downhill gravity if not actively holding edge brake at a standstill
-      if (!(this._keys.brake && this.grounded && !overWater && this.speed < 0.75)) {
+      // High-performance Downhill GS Carving Physics (grounded slope gravity only)
+      if (this.grounded && !(this._keys.brake && !overWater && this.speed < 0.75)) {
         this.vx -= gradX * gravity * dt;
         this.vz -= gradZ * gravity * dt;
       }
@@ -577,8 +576,8 @@ export class PlayerSkier {
         this.vz = newVFwd * cosH - newVLat * sinH;
       }
 
-      // Forward push & GS Tuck (W or ArrowUp)
-      if (this._keys.forward) {
+      // Forward push & GS Tuck (W or ArrowUp) — skiing on ground only (paraglider handles its own thrust)
+      if (this._keys.forward && !this.paragliding) {
         const pushForce = (this.grounded && !isOnSnow) ? 10.0 : 15.0;
         this.vx += Math.sin(this.heading) * pushForce * dt;
         this.vz += Math.cos(this.heading) * pushForce * dt;
@@ -594,56 +593,55 @@ export class PlayerSkier {
       this.cameraPitch *= 0.92;
     }
 
-    // Aerodynamic Drag & Speed Cap:
-    // 1 internal speed unit = 5 mph
-    // In full GS tuck stance (pressing W / Forward), top speed is capped at ~95-100 mph (19.0-20.0 internal speed).
-    // In normal upright stance, top speed tops out at ~75-80 mph (15.0-16.0 internal speed).
-    const isTucking = this._keys.lookUp || (this._keys.forward && this.grounded);
-    const maxTopSpeed = isTucking ? 20.0 : 16.0;
+    // Aerodynamic Drag & Speed Cap (for ground skiing & normal jumps; paraglider manages its own speed)
+    if (!this.paragliding) {
+      const isTucking = this._keys.lookUp || (this._keys.forward && this.grounded);
+      const maxTopSpeed = isTucking ? 20.0 : 16.0;
 
-    let friction = baseFriction;
-    if (this._keys.brake && this.grounded && !overWater) {
-      // Crisp hockey-stop / edge-set brake: strong exponential drag + linear decel overpowers steep slopes
-      const expBrake = Math.exp(-5.5 * dt);
-      this.vx *= expBrake;
-      this.vz *= expBrake;
-      const curSpd = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
-      const linearBrake = (isOnSnow ? 38.0 : 30.0) * dt;
-      if (curSpd <= linearBrake || curSpd < 0.75) {
-        // Hold edge firmly at complete stop even on slopes
-        this.vx = 0;
-        this.vz = 0;
+      let friction = baseFriction;
+      if (this._keys.brake && this.grounded && !overWater) {
+        // Crisp hockey-stop / edge-set brake: strong exponential drag + linear decel overpowers steep slopes
+        const expBrake = Math.exp(-5.5 * dt);
+        this.vx *= expBrake;
+        this.vz *= expBrake;
+        const curSpd = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+        const linearBrake = (isOnSnow ? 38.0 : 30.0) * dt;
+        if (curSpd <= linearBrake || curSpd < 0.75) {
+          // Hold edge firmly at complete stop even on slopes
+          this.vx = 0;
+          this.vz = 0;
+        } else {
+          const scale = (curSpd - linearBrake) / curSpd;
+          this.vx *= scale;
+          this.vz *= scale;
+        }
+        friction = 1.0;
+      } else if (this._keys.brake) {
+        friction = 0.88;
       } else {
-        const scale = (curSpd - linearBrake) / curSpd;
-        this.vx *= scale;
-        this.vz *= scale;
+        // Progressive aerodynamic drag scaling as speed approaches top limit
+        if (this.speed > 8.0) {
+          const speedRatio = Math.min(1.4, this.speed / maxTopSpeed);
+          const dragFactor = 1.0 - (speedRatio * speedRatio * 0.035);
+          friction *= Math.max(0.94, dragFactor);
+        }
       }
-      friction = 1.0;
-    } else if (this._keys.brake) {
-      friction = 0.88;
-    } else {
-      // Progressive aerodynamic drag scaling as speed approaches top limit
-      if (this.speed > 8.0) {
-        const speedRatio = Math.min(1.4, this.speed / maxTopSpeed);
-        const dragFactor = 1.0 - (speedRatio * speedRatio * 0.035);
-        friction *= Math.max(0.94, dragFactor);
+
+      if (this.grounded && !overWater && !isOnSnow && !this._keys.brake) {
+        friction *= 0.985; // Slightly higher friction on grass/dirt/rock
       }
-    }
 
-    if (this.grounded && !overWater && !isOnSnow && !this._keys.brake) {
-      friction *= 0.985; // Slightly higher friction on grass/dirt/rock
-    }
+      this.vx *= friction;
+      this.vz *= friction;
+      this.speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
 
-    this.vx *= friction;
-    this.vz *= friction;
-    this.speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
-
-    // Hard top speed clamp (100 mph absolute ceiling in GS tuck)
-    if (this.speed > maxTopSpeed) {
-      const clampRatio = maxTopSpeed / this.speed;
-      this.vx *= clampRatio;
-      this.vz *= clampRatio;
-      this.speed = maxTopSpeed;
+      // Hard top speed clamp (100 mph absolute ceiling in GS tuck)
+      if (this.speed > maxTopSpeed) {
+        const clampRatio = maxTopSpeed / this.speed;
+        this.vx *= clampRatio;
+        this.vz *= clampRatio;
+        this.speed = maxTopSpeed;
+      }
     }
 
     // Move
@@ -781,61 +779,80 @@ export class PlayerSkier {
       }
 
       if (this.paragliding) {
-        // Paraglider Physics — low sink rate for long distance map traversal
-        const chuteGravity = 0.30;
+        // Paraglider Physics — smooth, effortless cross-map glide & peak crossing with controlled updraft
+        const chuteGravity = 0.28;
         this.vy -= chuteGravity * dt;
-        
-        // Terminal descent speed check
-        if (this.vy < -2.0) {
-          this.vy += (this.vy * -1.2) * dt; 
-        }
 
-        // Steer while flying (responsive turning)
-        const airTurnSpeed = 3.5;
-        if (this._keys.left) { this.heading += airTurnSpeed * dt; this._steerInput = 1; }
-        if (this._keys.right) { this.heading -= airTurnSpeed * dt; this._steerInput = -1; }
-        
-        // Base forward glide cruise (always glides forward while parachute is open!)
-        const baseCruiseThrust = 25.0;
-        this.vx += Math.sin(this.heading) * baseCruiseThrust * dt;
-        this.vz += Math.cos(this.heading) * baseCruiseThrust * dt;
+        // Crisp air steering
+        const airTurnSpeed = 4.2;
+        this._steerInput = (this._keys.left ? 1 : 0) - (this._keys.right ? 1 : 0);
+        if (this._keys.left)  this.heading += airTurnSpeed * dt;
+        if (this._keys.right) this.heading -= airTurnSpeed * dt;
 
-        // Boosted Forward Flight & Thermal Lift (holding W or Forward key)
-        if (this._keys.forward || this._keys.lookUp) {
-          const flyThrust = 45.0;
-          this.vx += Math.sin(this.heading) * flyThrust * dt;
-          this.vz += Math.cos(this.heading) * flyThrust * dt;
-          // Thermal lift to maintain or gain altitude while flying forward
-          this.vy += 2.8 * dt;
-        }
+        const sinH = Math.sin(this.heading);
+        const cosH = Math.cos(this.heading);
+        const isFlyingFast = this._keys.forward || this._keys.lookUp;
+        const isFlaring = (this._keys.brake || this._keys.lookDown) && !this._keys.grab;
 
-        // Ridge Lift: gain elevation when flying towards rising terrain
-        const uphillFlow = -(this.vx * gradX + this.vz * gradZ);
-        if (uphillFlow > 0) {
-          const heightAboveGround = this.y - terrainH;
-          const maxLiftHeight = 25.0;
-          if (heightAboveGround < maxLiftHeight) {
-            const liftEffect = (1.0 - heightAboveGround / maxLiftHeight);
-            const rawTargetLift = uphillFlow * 1.2 * liftEffect;
-            this._smoothLift = (this._smoothLift || 0) * 0.9 + rawTargetLift * 0.1;
-            this.vy += this._smoothLift * dt;
-          }
+        // Smooth airspeed control for gliding easily across the whole mountain range
+        const targetAirSpeed = isFlaring ? 12.0 : (isFlyingFast ? 36.0 : 24.0);
+        const curHorizSpeed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+        const nextHorizSpeed = curHorizSpeed + (targetAirSpeed - curHorizSpeed) * (1 - Math.exp(-4.5 * dt));
+
+        // Steer horizontal velocity smoothly along canopy heading
+        const desiredVx = sinH * nextHorizSpeed;
+        const desiredVz = cosH * nextHorizSpeed;
+        const alignBlend = 1 - Math.exp(-8.0 * dt);
+        this.vx += (desiredVx - this.vx) * alignBlend;
+        this.vz += (desiredVz - this.vz) * alignBlend;
+        this.speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+
+        // Look ahead along flight path so we climb smoothly over ridges & peaks without ballooning
+        const aheadH1 = this.terrain.getInterpolatedHeight(this.wx + sinH * 10.0, this.wz + cosH * 10.0);
+        const aheadH2 = this.terrain.getInterpolatedHeight(this.wx + sinH * 22.0, this.wz + cosH * 22.0);
+        const maxAheadH = Math.max(terrainH, isFinite(aheadH1) ? aheadH1 : terrainH, isFinite(aheadH2) ? aheadH2 : terrainH);
+
+        // Positive when flying UPHILL toward rising terrain
+        const uphillFlow = this.vx * gradX + this.vz * gradZ;
+        const heightAboveGround = this.y - terrainH;
+
+        let targetLiftVy = 0;
+        if (isFlaring) {
+          // Flare / brake to descend smoothly onto a target peak or slope
+          targetLiftVy = -6.5;
         } else {
-          this._smoothLift = 0;
+          // Subtle, capped ridge updraft only when hugging rising slopes uphill
+          if (uphillFlow > 0 && heightAboveGround < 16.0) {
+            const proximity = 1.0 - heightAboveGround / 16.0;
+            const rawLift = Math.min(2.8, uphillFlow * 0.14) * proximity;
+            this._smoothLift = (this._smoothLift || 0) * 0.85 + rawLift * 0.15;
+            targetLiftVy += this._smoothLift;
+          } else {
+            this._smoothLift = (this._smoothLift || 0) * 0.85;
+          }
+
+          // Terrain-clearance glide assist: lift smoothly just enough to clear rising crests & peaks
+          const desiredClearance = isFlyingFast ? 9.0 : 5.5;
+          const clearanceNeeded = (maxAheadH + desiredClearance) - this.y;
+          if (clearanceNeeded > 0) {
+            targetLiftVy = Math.max(targetLiftVy, Math.min(isFlyingFast ? 14.0 : 9.5, clearanceNeeded * 1.4));
+          } else if (isFlyingFast) {
+            // Holding W gives steady gentle climb so you can traverse over high peaks smoothly
+            targetLiftVy = Math.max(targetLiftVy, 3.2);
+          }
         }
 
-        // Glide friction
-        const airFriction = 0.985;
-        this.vx *= airFriction;
-        this.vz *= airFriction;
-
-        // Align velocity to heading so you fly smoothly where you look
-        const curSpeed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
-        if (curSpeed > 0.1) {
-          const desiredX = Math.sin(this.heading) * curSpeed;
-          const desiredZ = Math.cos(this.heading) * curSpeed;
-          this.vx += (desiredX - this.vx) * 4.0 * dt;
-          this.vz += (desiredZ - this.vz) * 4.0 * dt;
+        if (targetLiftVy > 0) {
+          this.vy += (targetLiftVy - this.vy) * (1 - Math.exp(-5.0 * dt));
+        } else if (isFlaring) {
+          this.vy += (targetLiftVy - this.vy) * (1 - Math.exp(-4.0 * dt));
+        } else {
+          // Gentle sink over open valleys & downslopes; damp leftover climb quickly after passing peaks
+          if (this.vy < -1.8) {
+            this.vy += (-1.8 - this.vy) * (1 - Math.exp(-3.0 * dt));
+          } else if (this.vy > 1.2) {
+            this.vy *= Math.exp(-2.8 * dt);
+          }
         }
 
         // Aerial Tricks while Paragliding (Freestyle Speedriding / Acro Flight)
