@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TOOLS } from '../tools/tools.js';
-import { fbm, ridgedNoise } from './noise.js';
+import { fbm, ridgedNoise, hash } from './noise.js';
+import { computeNaturalSnow } from './snowMath.js';
 
 const DEEP_WATER = new THREE.Color(0x0a2a4a);
 const SHALLOW = new THREE.Color(0x1a6e8e);
@@ -66,28 +67,7 @@ function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature =
     base.copy(result);
   }
 
-  const packFactor = currentSnowPack / 100.0;
-  
-  // Base elevation where snow line starts. 
-  // At 50% slider, this is exactly the original seaLevel + 57!
-  const baseElevation = (seaLevel + 57) - (packFactor - 0.5) * 40.0;
-  
-  const flatness = Math.max(0, 1.0 - steepness * 2.0);
-  
-  // Ridges/crests (curvature < 0) only get wind-scoured if they are steep.
-  // Smooth peaks or ridges (low steepness) bypass the wind-scour penalty!
-  const windScour = curvature < 0 ? curvature * Math.min(1.0, steepness * 3.0) : curvature;
-  
-  // Concavity and flatness score helps snow accumulate lower in couloirs/valleys,
-  // while convex ridges push the snow line higher.
-  const score = flatness * 0.4 + windScour * 0.6;
-  
-  // Adjust height based on local terrain features
-  const effectiveHeight = h + score * 15.0;
-  
-  // Natural snow scales smoothly over a 15-unit transition zone
-  const naturalSnow = Math.min(1.0, Math.max(0, (effectiveHeight - baseElevation) / 15.0));
-
+  const naturalSnow = computeNaturalSnow(h, seaLevel, currentSnowPack, steepness, curvature);
   const totalSnow = Math.max(snowAmount, naturalSnow);
 
   if (totalSnow > 0.05) {
@@ -110,6 +90,33 @@ function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature =
 }
 
 // ---- Noise utilities moved to noise.js ----
+
+// Smooth pass to remove high-frequency vertex jaggedness while preserving macro mountain forms
+function _smoothHeightmap(passes = 2, strength = 0.45) {
+  const res = resolution;
+  for (let p = 0; p < passes; p++) {
+    const copy = new Float32Array(heightmap);
+    for (let gz = 0; gz < res; gz++) {
+      for (let gx = 0; gx < res; gx++) {
+        const i = gz * res + gx;
+        let sum = 0;
+        let count = 0;
+        for (let dz = -1; dz <= 1; dz++) {
+          const nz = gz + dz;
+          if (nz < 0 || nz >= res) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = gx + dx;
+            if (nx < 0 || nx >= res) continue;
+            sum += copy[nz * res + nx];
+            count++;
+          }
+        }
+        const avg = sum / count;
+        heightmap[i] += (avg - heightmap[i]) * strength;
+      }
+    }
+  }
+}
 
 function _generateInitialTerrain(seedOffset = 0) {
   const res = resolution;
@@ -156,23 +163,23 @@ function _generateInitialTerrain(seedOffset = 0) {
       const envelope = falloff * falloff * (3 - 2 * falloff) * (0.5 + peakNoise * 0.5);
 
       // ---- Layered noise ----
-      const baseScale = 3.5;
-      const base = fbm((wnx + seedX) * baseScale, (wnz + seedZ) * baseScale, 6, 2.0, 0.5);
+      const baseScale = 3.0;
+      const base = fbm((wnx + seedX) * baseScale, (wnz + seedZ) * baseScale, 5, 2.0, 0.47);
 
-      const ridgeScale = 4.0;
-      const ridged = ridgedNoise((wnx + seedX) * ridgeScale, (wnz + seedZ) * ridgeScale, 5, 2.2, 0.5);
+      const ridgeScale = 3.4;
+      const ridged = ridgedNoise((wnx + seedX) * ridgeScale, (wnz + seedZ) * ridgeScale, 5, 2.1, 0.47);
 
-      const detailScale = 12.0;
-      const detail = fbm((wnx + seedX) * detailScale, (wnz + seedZ) * detailScale, 4, 2.0, 0.45);
+      const detailScale = 9.0;
+      const detail = fbm((wnx + seedX) * detailScale, (wnz + seedZ) * detailScale, 3, 2.0, 0.42);
 
       const ridgeBlend = envelope * 0.7 + 0.3;
       const mainNoise = base * (1 - ridgeBlend) + ridged * ridgeBlend;
 
-      // Base terrain: higher average elevation with more amplitude for rolling green hills
-      const baseTerrainHeight = (base + 0.3) * 40.0;
+      // Base terrain: rolling foothill valleys
+      const baseTerrainHeight = (base + 0.32) * 95.0;
       
-      // Scale height: taller mountains with dramatic relief
-      const mountainHeight = (mainNoise * 90.0 + detail * 15.0);
+      // Scale height: tall alpine peaks with dramatic 3,000+ ft relief
+      const mountainHeight = (mainNoise * 270.0 + detail * 20.0);
 
       // Combine base terrain with mountain spine
       heightmap[z * res + x] = baseTerrainHeight + mountainHeight * falloff;
@@ -184,6 +191,7 @@ function _generateInitialTerrain(seedOffset = 0) {
       heightmap[z * res + x] *= Math.min(edgeX, edgeZ);
     }
   }
+  _smoothHeightmap(1, 0.35);
 }
 
 // Preset: Giant Peaks (towering horn peaks, razor-sharp aretes, massive vertical relief)
@@ -198,9 +206,9 @@ function _generateGiantPeaks(seed = Math.random() * 1000) {
       const nx = x / res;
       const nz = z / res;
 
-      // Aggressive multi-octave domain warping
-      const wX = fbm((nx + sWarp) * 3.2, (nz + sWarp) * 3.2, 4, 2.0, 0.5) * 0.22;
-      const wZ = fbm((nx + sWarp + 120) * 3.2, (nz + sWarp + 120) * 3.2, 4, 2.0, 0.5) * 0.22;
+      // Multi-octave domain warping
+      const wX = fbm((nx + sWarp) * 2.8, (nz + sWarp) * 2.8, 3, 2.0, 0.45) * 0.18;
+      const wZ = fbm((nx + sWarp + 120) * 2.8, (nz + sWarp + 120) * 2.8, 3, 2.0, 0.45) * 0.18;
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
@@ -209,26 +217,55 @@ function _generateGiantPeaks(seed = Math.random() * 1000) {
       const centerDist = Math.sqrt(cx * cx + cz * cz);
       const massifFalloff = Math.max(0, 1 - centerDist * 0.72);
 
-      // Razor sharp ridged multifractals
-      const ridge1 = ridgedNoise((wnx + sX) * 2.8, (wnz + sZ) * 2.8, 6, 2.2, 0.56);
-      const ridge2 = ridgedNoise((wnx + sX + 45) * 5.2, (wnz + sZ + 45) * 5.2, 5, 2.1, 0.52);
-      const baseFbm = fbm((wnx + sX) * 3.0, (wnz + sZ) * 3.0, 5, 2.0, 0.5);
-      const fineRock = fbm((wnx + sX) * 14.0, (wnz + sZ) * 14.0, 4, 2.0, 0.45);
+      // Sculpted ridges with skiable couloir chutes and snow-filled high bowls
+      const ridge1 = ridgedNoise((wnx + sX) * 2.4, (wnz + sZ) * 2.4, 5, 2.05, 0.49);
+      const ridge2 = ridgedNoise((wnx + sX + 45) * 4.3, (wnz + sZ + 45) * 4.3, 4, 2.0, 0.47);
+      const baseFbm = fbm((wnx + sX) * 2.5, (wnz + sZ) * 2.5, 4, 2.0, 0.46);
+      const snowBowl = Math.max(0, fbm((wnx + sX + 18) * 1.9, (wnz + sZ + 18) * 1.9, 3, 2.0, 0.42)) * 55.0;
+      const fineRock = fbm((wnx + sX) * 10.0, (wnz + sZ) * 10.0, 3, 2.0, 0.42);
 
-      // Exponential sharpening creates soaring alpine horns & cirque walls
-      const peakHeights = Math.pow(ridge1, 1.35) * 125.0 + Math.pow(ridge2, 1.5) * 38.0;
-      const valleys = baseFbm * 22.0 + fineRock * 10.0;
+      // Balanced horn peaks (5,500-6,800ft) with smooth summit shoulders and skiable chutes
+      const peakHeights = Math.pow(ridge1, 1.12) * 440.0 + Math.pow(ridge2, 1.35) * 110.0;
+      const valleys = (baseFbm + 0.35) * 82.0 + snowBowl + fineRock * 17.0;
 
-      const totalH = 8.0 + (peakHeights + valleys) * (0.35 + massifFalloff * 0.65);
+      const totalH = 12.0 + (peakHeights + valleys) * (0.35 + massifFalloff * 0.65);
 
       const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
       heightmap[z * res + x] = Math.max(0, totalH * edge);
     }
   }
+  _smoothHeightmap(1, 0.35);
 }
 
-// Preset: Alpine Lakes (glacial cirques, deep water tarns, towering granite headwalls)
-function _generateAlpineLakes(seed = Math.random() * 1000) {
+// Cellular overlapping mushroom-pillow lobe helper for stepped freeski pillow lines
+function _pillowLobe(px, py, radius = 0.68) {
+  const ix = Math.floor(px);
+  const iy = Math.floor(py);
+  let maxPillow = 0;
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx;
+      const cy = iy + dy;
+      const jx = 0.15 + hash(cx * 17 + 3, cy * 31 + 7) * 0.70;
+      const jy = 0.15 + hash(cx * 53 + 11, cy * 19 + 23) * 0.70;
+      const dist = Math.hypot(px - (cx + jx), py - (cy + jy));
+      const r = Math.max(0, 1.0 - dist / radius);
+      if (r > 0) {
+        // Plump, rounded snow-cap deck on top with steep granite cliff drop at the rim
+        const dome = 1.0 - Math.pow(1.0 - r, 2.8);
+        const cellHash = hash(cx * 97 + 5, cy * 61 + 13);
+        const h = dome * (0.55 + cellHash * 0.75);
+        if (h > maxPillow) maxPillow = h;
+      }
+    }
+  }
+
+  return maxPillow;
+}
+
+// Preset: Pillows (peaks and ridges built of stacked, overlapping snow-capped pillow cushions)
+function _generatePillows(seed = Math.random() * 1000) {
   const res = resolution;
   const sX = seed * 0.81;
   const sZ = seed * 1.19;
@@ -238,36 +275,56 @@ function _generateAlpineLakes(seed = Math.random() * 1000) {
       const nx = x / res;
       const nz = z / res;
 
-      const wX = fbm((nx + seed) * 3.0, (nz + seed) * 3.0, 3, 2.0, 0.5) * 0.12;
-      const wZ = fbm((nx + seed + 77) * 3.0, (nz + seed + 77) * 3.0, 3, 2.0, 0.5) * 0.12;
+      const wX = fbm((nx + seed) * 2.4, (nz + seed) * 2.4, 3, 2.0, 0.45) * 0.12;
+      const wZ = fbm((nx + seed + 77) * 2.4, (nz + seed + 77) * 2.4, 3, 2.0, 0.45) * 0.12;
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
-      // Towering mountain amphitheaters enclosing the lakes
-      const mtnBase = fbm((wnx + sX) * 2.8, (wnz + sZ) * 2.8, 6, 2.0, 0.5) * 52.0;
-      const mtnRidges = ridgedNoise((wnx + sX) * 3.4, (wnz + sZ) * 3.4, 5, 2.1, 0.55) * 65.0;
-      const detail = fbm((wnx + sX) * 12.0, (wnz + sZ) * 12.0, 3, 2.0, 0.4) * 8.0;
+      // Mountain massif envelope peaking around ~320 units base so pillow stacks dominate upper peaks
+      const ridgeMacro = ridgedNoise((wnx + sX) * 2.1, (wnz + sZ) * 2.1, 4, 2.0, 0.45);
+      const slopeFbm = fbm((wnx + sX + 33) * 2.3, (wnz + sZ + 33) * 2.3, 4, 2.0, 0.43);
+      const centralMass = Math.max(0, 1.0 - Math.hypot((wnx - 0.5) * 1.35, (wnz - 0.5) * 1.35));
+      const macroH = 16.0 + Math.pow(ridgeMacro, 1.08) * 230.0 + (slopeFbm + 0.35) * 85.0 + centralMass * 65.0;
 
-      // Lake basins: deep U-shaped hollows carved below seaLevel (12)
-      // Lake 1: broad central glacial tarn
-      const d1 = Math.hypot((wnx - 0.46) * 1.3, (wnz - 0.48) * 0.9);
-      const lake1 = Math.max(0, 1 - d1 / 0.28);
-      const carve1 = lake1 * lake1 * (3 - 2 * lake1) * 52.0;
+      // Pillow intensity ramps UP with elevation so summits and upper ridges are built of pillows
+      const peakWeight = 0.30 + 0.95 * Math.min(1.0, Math.max(0, (macroH - 18.0) / 170.0));
 
-      // Lake 2: high hanging tarn in eastern cirque
-      const d2 = Math.hypot((wnx - 0.72) * 1.1, (wnz - 0.32) * 1.1);
-      const lake2 = Math.max(0, 1 - d2 / 0.17);
-      const carve2 = lake2 * lake2 * (3 - 2 * lake2) * 42.0;
+      // Multi-scale overlapping cellular cushions: mega peak tiers + big boulders + medium step-downs
+      const pMega = _pillowLobe((wnx + sX * 0.09) * 8.5, (wnz + sZ * 0.09) * 8.5, 0.72);
+      const pBig  = _pillowLobe((wnx + sX * 0.17 + 4.2) * 15.5, (wnz + sZ * 0.17 + 7.8) * 15.5, 0.70);
+      const pMed  = _pillowLobe((wnx + sX * 0.29 + 11.4) * 26.0, (wnz + sZ * 0.29 + 3.6) * 26.0, 0.68);
 
-      // Lake 3: southwestern fjord inlet
-      const d3 = Math.hypot((wnx - 0.26) * 1.2, (wnz - 0.68) * 1.0);
-      const lake3 = Math.max(0, 1 - d3 / 0.18);
-      const carve3 = lake3 * lake3 * (3 - 2 * lake3) * 38.0;
+      // Subtle ridge-line clustering while still letting pillows blanket upper mountain peaks
+      const lineMask = ridgedNoise((wnx + sX + 12) * 3.8, (wnz + sZ + 12) * 3.8, 3, 2.0, 0.45);
+      const pillowMass = pMega * 52.0 + pBig * 34.0 + pMed * (12.0 + 10.0 * lineMask);
 
-      const totalMtn = 20.0 + mtnBase + mtnRidges + detail - (carve1 + carve2 + carve3);
+      const totalH = macroH + pillowMass * peakWeight;
 
       const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
-      heightmap[z * res + x] = Math.max(-6, totalMtn * edge);
+      heightmap[z * res + x] = Math.max(0, totalH * edge);
+    }
+  }
+  _smoothHeightmap(1, 0.16);
+
+  // Blanket pillows & mountain faces in deep snow with only rare subtle rock hints on sheer drops
+  const spacing = size / (res - 1);
+  const invSpacing2 = 1 / (2 * spacing);
+  for (let gz = 0; gz < res; gz++) {
+    for (let gx = 0; gx < res; gx++) {
+      const i = gz * res + gx;
+      const h = heightmap[i];
+      const hL = gx > 0 ? heightmap[gz * res + (gx - 1)] : h;
+      const hR = gx < res - 1 ? heightmap[gz * res + (gx + 1)] : h;
+      const hU = gz > 0 ? heightmap[(gz - 1) * res + gx] : h;
+      const hD = gz < res - 1 ? heightmap[(gz + 1) * res + gx] : h;
+      const gradX = (hR - hL) * invSpacing2;
+      const gradZ = (hD - hU) * invSpacing2;
+      const steepness = Math.sqrt(gradX * gradX + gradZ * gradZ);
+
+      const valleyCover = Math.min(1.0, Math.max(0, (h - 2.0) / 10.0));
+      // Only let a very faint touch of rock show on extreme vertical drops (> 3.6 slope)
+      const extremeDrop = Math.min(1.0, Math.max(0, (steepness - 3.6) / 1.8));
+      snowmap[i] = valleyCover * (1.0 - extremeDrop * 0.25);
     }
   }
 }
@@ -278,12 +335,12 @@ function _generateIslands(seed = Math.random() * 1000) {
   const sX = seed * 0.67;
   const sZ = seed * 1.45;
 
-  // Island cluster: central volcanic peak + satellite islets
+  // Island cluster: central volcanic peak (up to ~3,200ft) + tall satellite islets
   const islands = [
-    { cx: 0.48, cz: 0.48, r: 0.35, height: 90.0, volcanic: true },
-    { cx: 0.24, cz: 0.28, r: 0.19, height: 46.0, volcanic: false },
-    { cx: 0.74, cz: 0.70, r: 0.22, height: 54.0, volcanic: false },
-    { cx: 0.26, cz: 0.74, r: 0.17, height: 38.0, volcanic: false }
+    { cx: 0.48, cz: 0.48, r: 0.36, height: 265.0, volcanic: true },
+    { cx: 0.24, cz: 0.28, r: 0.20, height: 140.0, volcanic: false },
+    { cx: 0.74, cz: 0.70, r: 0.23, height: 175.0, volcanic: false },
+    { cx: 0.26, cz: 0.74, r: 0.18, height: 115.0, volcanic: false }
   ];
 
   for (let z = 0; z < res; z++) {
@@ -306,14 +363,14 @@ function _generateIslands(seed = Math.random() * 1000) {
           let landH = 0;
           if (isl.volcanic) {
             // Volcanic cone with crater caldera at top
-            const coneH = smoothFalloff * isl.height;
+            const coneH = Math.pow(smoothFalloff, 1.15) * isl.height;
             const craterDist = Math.hypot(wnx - isl.cx, wnz - isl.cz);
-            const crater = Math.max(0, 1 - craterDist / 0.05);
-            const craterCarve = crater * crater * 22.0;
-            const ridges = ridgedNoise((wnx + sX) * 4.0, (wnz + sZ) * 4.0, 4, 2.0, 0.5) * 24.0 * smoothFalloff;
+            const crater = Math.max(0, 1 - craterDist / 0.055);
+            const craterCarve = crater * crater * 68.0;
+            const ridges = ridgedNoise((wnx + sX) * 4.0, (wnz + sZ) * 4.0, 4, 2.0, 0.5) * 75.0 * smoothFalloff;
             landH = coneH - craterCarve + ridges;
           } else {
-            const hills = fbm((wnx + sX) * 3.5, (wnz + sZ) * 3.5, 4, 2.0, 0.5) * 24.0;
+            const hills = fbm((wnx + sX) * 3.5, (wnz + sZ) * 3.5, 4, 2.0, 0.5) * 65.0;
             landH = smoothFalloff * isl.height + hills * smoothFalloff;
           }
           maxLand = Math.max(maxLand, landH);
@@ -342,12 +399,12 @@ function _generateRollingHills(seed = Math.random() * 1000) {
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
-      // Low-frequency harmonic swells
-      const swell1 = fbm((wnx + sX) * 1.9, (wnz + sZ) * 1.9, 4, 1.8, 0.38);
-      const swell2 = fbm((wnx + sX + 80) * 3.8, (wnz + sZ + 80) * 3.8, 4, 1.8, 0.32);
-      const meadowDetail = fbm((wnx + sX) * 8.0, (wnz + sZ) * 8.0, 3, 2.0, 0.28) * 4.5;
+      // Low-frequency harmonic swells for broad 1,300-1,800ft pastoral highlands
+      const swell1 = fbm((wnx + sX) * 1.4, (wnz + sZ) * 1.4, 4, 1.8, 0.36);
+      const swell2 = fbm((wnx + sX + 80) * 2.8, (wnz + sZ + 80) * 2.8, 4, 1.8, 0.30);
+      const meadowDetail = fbm((wnx + sX) * 6.5, (wnz + sZ) * 6.5, 3, 2.0, 0.25) * 12.0;
 
-      const hillH = (swell1 * 28.0 + swell2 * 14.0 + meadowDetail + 15.0);
+      const hillH = (swell1 * 110.0 + swell2 * 52.0 + meadowDetail + 58.0);
 
       const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
       heightmap[z * res + x] = Math.max(0, hillH * edge);
@@ -368,8 +425,8 @@ function _generateSteepDeep(seed = Math.random() * 1000) {
       const nz = z / res;
 
       // Domain warping for natural organic mountain topography
-      const wX = fbm((nx + seed) * 3.2, (nz + seed) * 3.2, 4, 2.0, 0.5) * 0.16;
-      const wZ = fbm((nx + seed + 60) * 3.2, (nz + seed + 60) * 3.2, 4, 2.0, 0.5) * 0.16;
+      const wX = fbm((nx + seed) * 2.8, (nz + seed) * 2.8, 3, 2.0, 0.45) * 0.14;
+      const wZ = fbm((nx + seed + 60) * 2.8, (nz + seed + 60) * 2.8, 3, 2.0, 0.45) * 0.14;
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
@@ -378,20 +435,20 @@ function _generateSteepDeep(seed = Math.random() * 1000) {
       fallLine = Math.max(0, Math.min(1, fallLine));
 
       // Massive vertical drop from peak to valley floor (~620 units = 6,200 ft vertical relief)
-      const verticalDrop = Math.pow(fallLine, 1.3) * 620.0;
+      const verticalDrop = Math.pow(fallLine, 1.3) * 625.0;
 
-      // Towering horn peaks, razor-sharp summit arêtes, and headwalls (up to ~160 units)
-      const hornNoise = ridgedNoise((wnx + sX) * 3.6, (wnz + sZ) * 3.6, 5, 2.2, 0.55);
-      const horns = Math.pow(hornNoise, 1.4) * 155.0 * (0.2 + fallLine * 0.8);
+      // Towering sculpted horn peaks and headwalls (up to ~165 units)
+      const hornNoise = ridgedNoise((wnx + sX) * 3.2, (wnz + sZ) * 3.2, 4, 2.1, 0.51);
+      const horns = Math.pow(hornNoise, 1.3) * 165.0 * (0.2 + fallLine * 0.8);
 
-      // Deep carved powder chutes & couloirs
-      const chutes = ridgedNoise((wnx + sX) * 5.2, (wnz + sZ) * 5.2, 5, 2.2, 0.5) * 65.0 * (0.3 + fallLine * 0.7);
+      // Sweeping carved powder chutes & couloirs
+      const chutes = ridgedNoise((wnx + sX) * 4.5, (wnz + sZ) * 4.5, 4, 2.1, 0.47) * 58.0 * (0.3 + fallLine * 0.7);
 
-      // Rolling powder bowls, pillows & benches
-      const pillows = fbm((wnx + sX) * 7.5, (wnz + sZ) * 7.5, 4, 2.0, 0.45) * 45.0 * (0.3 + fallLine * 0.7);
+      // Smooth rolling powder bowls, pillows & benches
+      const pillows = fbm((wnx + sX) * 6.0, (wnz + sZ) * 6.0, 3, 2.0, 0.43) * 38.0 * (0.3 + fallLine * 0.7);
 
-      // Micro terrain rollers and wind lips
-      const microRollers = fbm((wnx + sX) * 15.0, (wnz + sZ) * 15.0, 3, 2.0, 0.4) * 12.0 * (0.2 + fallLine * 0.8);
+      // Crisp terrain rollers
+      const microRollers = fbm((wnx + sX) * 10.5, (wnz + sZ) * 10.5, 2, 2.0, 0.38) * 8.5 * (0.2 + fallLine * 0.8);
 
       const totalH = 8.0 + verticalDrop + horns + chutes + pillows + microRollers;
 
@@ -400,6 +457,7 @@ function _generateSteepDeep(seed = Math.random() * 1000) {
       heightmap[z * res + x] = Math.max(0, totalH * edge);
     }
   }
+  _smoothHeightmap(1, 0.35);
 }
 
 function _generatePresetTerrain(preset, seed = Math.random() * 1000) {
@@ -407,8 +465,8 @@ function _generatePresetTerrain(preset, seed = Math.random() * 1000) {
     case 'giant_peaks':
       _generateGiantPeaks(seed);
       break;
-    case 'alpine_lakes':
-      _generateAlpineLakes(seed);
+    case 'pillows':
+      _generatePillows(seed);
       break;
     case 'islands':
       _generateIslands(seed);

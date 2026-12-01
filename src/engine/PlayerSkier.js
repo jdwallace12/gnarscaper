@@ -476,16 +476,13 @@ export class PlayerSkier {
       this.vx = Math.sin(this.heading) * climbSpeed;
       this.vz = Math.cos(this.heading) * climbSpeed;
 
-      // Gentle steering while climbing
-      const maxTurnAccel = 12.0;
-      const turnDamping = 0.94;
-      const maxAngularVel = 2.0;
-
-      this._steerInput = 0;
-      if (this._keys.left) { this.angularVelocity += maxTurnAccel * dt; this._steerInput = 1; }
-      if (this._keys.right) { this.angularVelocity -= maxTurnAccel * dt; this._steerInput = -1; }
-
-      this.angularVelocity *= turnDamping;
+      // Climbing steering: crisp, responsive turning
+      const maxAngularVel = 3.0;
+      const steerDir = (this._keys.left ? 1 : 0) - (this._keys.right ? 1 : 0);
+      this._steerInput = steerDir;
+      const targetAngVel = steerDir * maxAngularVel;
+      const climbTurnRate = steerDir === 0 ? 20.0 : 18.0;
+      this.angularVelocity += (targetAngVel - this.angularVelocity) * (1 - Math.exp(-climbTurnRate * dt));
       this.angularVelocity = Math.max(-maxAngularVel, Math.min(maxAngularVel, this.angularVelocity));
       this.heading += this.angularVelocity * dt;
 
@@ -511,30 +508,32 @@ export class PlayerSkier {
       }
     } else {
       // High-performance Downhill GS Carving Physics
-      this.vx -= gradX * gravity * dt;
-      this.vz -= gradZ * gravity * dt;
+      // Only apply downhill gravity if not actively holding edge brake at a standstill
+      if (!(this._keys.brake && this.grounded && !overWater && this.speed < 0.75)) {
+        this.vx -= gradX * gravity * dt;
+        this.vz -= gradZ * gravity * dt;
+      }
 
       this.speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
 
-      // Dynamic steering control: turn rate scales smoothly for sweeping GS arcs
-      const turnAccel = 22.0; // High edge bite
-      const turnDamping = 0.92;
-      
-      // Speed-dependent max angular velocity for authentic sweeping GS turns
-      const baseMaxTurn = 2.8;
-      const maxAngularVel = Math.max(1.6, baseMaxTurn - Math.min(this.speed * 0.04, 1.2));
+      // Snappy, frame-rate independent steering with rapid edge-to-edge transitions
+      const isBraking = this._keys.brake && this.grounded;
+      const steerDir = (this._keys.left ? 1 : 0) - (this._keys.right ? 1 : 0);
+      this._steerInput = steerDir;
 
-      this._steerInput = 0;
-      if (this._keys.left) { this.angularVelocity += turnAccel * dt; this._steerInput = 1; }
-      if (this._keys.right) { this.angularVelocity -= turnAccel * dt; this._steerInput = -1; }
-      
-      this.angularVelocity *= turnDamping;
+      const baseMaxTurn = isBraking ? 4.6 : 4.0;
+      const maxAngularVel = Math.max(2.6, baseMaxTurn - Math.min(this.speed * 0.04, 1.1));
+      const targetAngularVel = steerDir * maxAngularVel;
+
+      const isReversing = steerDir !== 0 && Math.sign(this.angularVelocity) !== 0 && Math.sign(this.angularVelocity) !== steerDir;
+      const turnResponseRate = steerDir === 0 ? 22.0 : (isReversing ? 30.0 : 18.0);
+      this.angularVelocity += (targetAngularVel - this.angularVelocity) * (1 - Math.exp(-turnResponseRate * dt));
       this.angularVelocity = Math.max(-maxAngularVel, Math.min(maxAngularVel, this.angularVelocity));
 
       // Track edge turn transitions for "carve pop" rebound acceleration
       const prevSteerDir = Math.sign(this._lastAngularVel || 0);
       const currSteerDir = Math.sign(this.angularVelocity);
-      if (prevSteerDir !== 0 && currSteerDir !== 0 && prevSteerDir !== currSteerDir && this.grounded && isOnSnow) {
+      if (!isBraking && prevSteerDir !== 0 && currSteerDir !== 0 && prevSteerDir !== currSteerDir && this.grounded && isOnSnow) {
         // Edge switch rebound acceleration
         const popBoost = Math.min(this.speed * 0.12, 3.0);
         this.vx += Math.sin(this.heading) * popBoost;
@@ -544,20 +543,20 @@ export class PlayerSkier {
 
       this.heading += this.angularVelocity * dt;
 
-      // Downhill alignment: gently rotate heading toward the fall line when not steering.
-      if (!this._keys.left && !this._keys.right && !overWater && !this.paragliding) {
+      // Downhill alignment: gently rotate heading toward the fall line when coasting (not steering or braking).
+      if (steerDir === 0 && !this._keys.brake && !overWater && !this.paragliding) {
         const gradMag = Math.sqrt(gradX * gradX + gradZ * gradZ);
         if (gradMag > 0.01) {
           const fallHeading = Math.atan2(-gradX, -gradZ);
           let fallDiff = fallHeading - this.heading;
           while (fallDiff < -Math.PI) fallDiff += Math.PI * 2;
           while (fallDiff > Math.PI) fallDiff -= Math.PI * 2;
-          const alignStrength = Math.min(gradMag * 2.5, 1.2);
+          const alignStrength = Math.min(gradMag * 1.6, 0.75);
           this.heading += fallDiff * alignStrength * dt;
         }
       }
 
-      // Edge Carving Grip: convert lateral slip into crisp carving velocity along the ski edge angle
+      // Edge Carving Grip: convert lateral slip cleanly into forward carving velocity along ski edge
       if (this.speed > 0.1 && this.grounded && !overWater) {
         const sinH = Math.sin(this.heading);
         const cosH = Math.cos(this.heading);
@@ -566,12 +565,11 @@ export class PlayerSkier {
         const vFwd = this.vx * sinH + this.vz * cosH;
         const vLat = this.vx * cosH - this.vz * sinH; // perpendicular to heading
 
-        // Edge grip factor: on snow, ski edge cuts deep into slope
-        const edgeGripRate = isOnSnow ? 14.0 : 8.0; 
-        
-        // Dampen lateral drift (sideslip) while transferring a portion of lateral kinetic energy into forward carve
-        const newVLat = vLat * Math.max(0, 1.0 - edgeGripRate * dt);
-        const latEnergyTransferred = (Math.abs(vLat) - Math.abs(newVLat)) * 0.45;
+        // Strong edge bite so turns lock in crisply without mushy sideways drift
+        const edgeGripRate = isOnSnow ? 24.0 : 14.0;
+        const newVLat = vLat * Math.exp(-edgeGripRate * dt);
+        // Do not convert sideways skid into forward boost while braking
+        const latEnergyTransferred = isBraking ? 0 : (Math.abs(vLat) - Math.abs(newVLat)) * 0.55;
         const newVFwd = vFwd + Math.sign(vFwd || 1) * latEnergyTransferred;
 
         // Reconstruct velocity from carved forward and damped lateral vectors
@@ -604,8 +602,25 @@ export class PlayerSkier {
     const maxTopSpeed = isTucking ? 20.0 : 16.0;
 
     let friction = baseFriction;
-    if (this._keys.brake) {
-      friction = 0.86; // Strong edge check / hockey stop brake
+    if (this._keys.brake && this.grounded && !overWater) {
+      // Crisp hockey-stop / edge-set brake: strong exponential drag + linear decel overpowers steep slopes
+      const expBrake = Math.exp(-5.5 * dt);
+      this.vx *= expBrake;
+      this.vz *= expBrake;
+      const curSpd = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+      const linearBrake = (isOnSnow ? 38.0 : 30.0) * dt;
+      if (curSpd <= linearBrake || curSpd < 0.75) {
+        // Hold edge firmly at complete stop even on slopes
+        this.vx = 0;
+        this.vz = 0;
+      } else {
+        const scale = (curSpd - linearBrake) / curSpd;
+        this.vx *= scale;
+        this.vz *= scale;
+      }
+      friction = 1.0;
+    } else if (this._keys.brake) {
+      friction = 0.88;
     } else {
       // Progressive aerodynamic drag scaling as speed approaches top limit
       if (this.speed > 8.0) {
@@ -615,7 +630,7 @@ export class PlayerSkier {
       }
     }
 
-    if (this.grounded && !overWater && !isOnSnow) {
+    if (this.grounded && !overWater && !isOnSnow && !this._keys.brake) {
       friction *= 0.985; // Slightly higher friction on grass/dirt/rock
     }
 
@@ -718,12 +733,12 @@ export class PlayerSkier {
     }
 
     if (this.grounded && this.speed > 1.0 && isOnSnow) {
-      // Emit continuous translucent powder spray behind ski tails on snow
+      // Emit continuous translucent powder spray behind ski tails on snow (heavy plume while hockey-stop braking)
       this._snowTimer += dt;
-      const emitInterval = 0.02; 
+      const emitInterval = this._keys.brake ? 0.014 : 0.02;
       while (this._snowTimer >= emitInterval) {
         this._snowTimer -= emitInterval;
-        const count = (Math.abs(this.angularVelocity) > 0.3 || this.speed > 5.0) ? 3 : 2;
+        const count = this._keys.brake ? 4 : ((Math.abs(this.angularVelocity) > 0.3 || this.speed > 5.0) ? 3 : 2);
         for (let i = 0; i < count; i++) {
           this._emitSnow(this.wx, terrainH, this.wz);
         }
@@ -1358,8 +1373,9 @@ export class PlayerSkier {
 
     this.mesh.position.set(x, y + 0.15 - (this._kneeCompression || 0) * 0.5, z);
 
-    // Frame-rate independent exponential tracking (~99.9% convergence per sec)
-    const smoothFactor = 1 - Math.pow(0.0001, dt);
+    // Frame-rate independent exponential tracking
+    const yawSmooth = 1 - Math.exp(-32 * dt);
+    const smoothFactor = 1 - Math.exp(-16 * dt);
 
     // Mesh Rotation
     const targetRot = this.heading;
@@ -1367,10 +1383,10 @@ export class PlayerSkier {
     if (isFinite(diff)) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
-      this.mesh.rotation.y += diff * smoothFactor; 
+      this.mesh.rotation.y += diff * yawSmooth; 
     }
-    // Lean into the turn
-    const targetLean = -(this.angularVelocity || 0) * 0.15;
+    // Lean into the turn crisply
+    const targetLean = -this._steerInput * 0.32 - (this.angularVelocity || 0) * 0.05;
     if (this._currentLean === undefined) this._currentLean = 0;
     this._currentLean += (targetLean - this._currentLean) * smoothFactor;
     // Lerp climb weight smoothly
@@ -1379,7 +1395,7 @@ export class PlayerSkier {
     this._climbWeight += (targetClimbWeight - this._climbWeight) * smoothFactor;
 
     // Ski Edge Roll & Body Leaning
-    const edgeRollTarget = -this.angularVelocity * 0.25;
+    const edgeRollTarget = -(this.angularVelocity || 0) * 0.22;
     if (this._currentEdgeRoll === undefined) this._currentEdgeRoll = 0;
     this._currentEdgeRoll += (edgeRollTarget - this._currentEdgeRoll) * smoothFactor;
     
@@ -1388,24 +1404,29 @@ export class PlayerSkier {
       this._rightSki.rotation.z = this._currentEdgeRoll;
     }
 
-    // GS Tuck Stance & Body Lean
+    // GS Tuck Stance & Body Lean (or Hockey-Stop / Snowplow check when braking)
     const isTucking = this._keys.forward && this.grounded && !this.isClimbing;
-    const tuckWeightTarget = isTucking ? 1.0 : Math.min(this.speed / 12.0, 0.6);
+    const isBraking = this._keys.brake && this.grounded && !this.isClimbing;
+    const tuckWeightTarget = isTucking ? 1.0 : (isBraking ? 0.0 : Math.min(this.speed / 12.0, 0.6));
     if (this._tuckWeight === undefined) this._tuckWeight = 0;
     this._tuckWeight += (tuckWeightTarget - this._tuckWeight) * smoothFactor;
 
+    const brakeWeightTarget = isBraking ? 1.0 : 0.0;
+    if (this._brakeWeight === undefined) this._brakeWeight = 0;
+    this._brakeWeight += (brakeWeightTarget - this._brakeWeight) * smoothFactor;
+
     if (!this.isClimbing && this._torso) {
-      const compressionOffset = this._kneeCompression || 0;
+      const compressionOffset = (this._kneeCompression || 0) + this._brakeWeight * 0.05;
       this._torso.position.y = (0.32 - this._tuckWeight * 0.08) - compressionOffset;
-      this._torso.rotation.x = this._tuckWeight * 0.35;
-      const counterRot = (this.angularVelocity || 0) * 0.08;
+      this._torso.rotation.x = this._tuckWeight * 0.35 - this._brakeWeight * 0.14;
+      const counterRot = (this.angularVelocity || 0) * 0.06;
       this._torso.rotation.y = counterRot;
       if (this._head) this._head.rotation.y = counterRot;
       if (this._helmet) this._helmet.rotation.y = counterRot;
     }
 
     // Visual rotation: Tilt skier based on steering + airtime tricks
-    const lean = -this._steerInput * 0.4;
+    const lean = this._currentLean;
     let targetPitch = (this.cameraPitch || 0) * 0.5 - (this.vy * 0.02);
     if (this.isClimbing) {
       targetPitch += 0.4 * this._climbWeight; // Lean forward into the slope
@@ -1451,8 +1472,10 @@ export class PlayerSkier {
       this.mesh.rotation.z = lean;
       this.mesh.rotation.x = targetPitch;
       if (this._leftSki && this._rightSki) {
-        this._leftSki.rotation.y = 0;
-        this._rightSki.rotation.y = 0;
+        // Subtle snowplow wedge when braking without hard turn
+        const plowAngle = this._brakeWeight * (1 - Math.min(1, Math.abs(this._steerInput))) * 0.16;
+        this._leftSki.rotation.y = -plowAngle;
+        this._rightSki.rotation.y = plowAngle;
       }
       if (this._leftLeg && this._rightLeg) {
         this._leftLeg.rotation.x = 0;
@@ -1790,7 +1813,7 @@ export class PlayerSkier {
     this._lastCamTrackX = x;
     this._lastCamTrackZ = z;
 
-    const moveSmooth = 1 - Math.pow(0.001, frameDt);
+    const moveSmooth = 1 - Math.exp(-14 * frameDt);
     this._smoothTravelX += (dx - this._smoothTravelX) * moveSmooth;
     this._smoothTravelZ += (dz - this._smoothTravelZ) * moveSmooth;
 
@@ -1798,12 +1821,13 @@ export class PlayerSkier {
     if (!isFinite(this._smoothTravelZ)) this._smoothTravelZ = 0;
 
     const travelMag = Math.sqrt(this._smoothTravelX * this._smoothTravelX + this._smoothTravelZ * this._smoothTravelZ);
-    const targetHeading = (travelMag > 0.0005) ? Math.atan2(this._smoothTravelX, this._smoothTravelZ) : this.heading;
+    const targetHeading = (travelMag > 0.002 && this.speed > 1.2) ? Math.atan2(this._smoothTravelX, this._smoothTravelZ) : this.heading;
     let diff = targetHeading - this.cameraHeading;
     if (isFinite(diff)) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
-      const headingSmooth = 1 - Math.pow(0.0001, frameDt);
+      const camFollowRate = (this._steerInput !== 0 || this._keys.brake) ? 14.0 : 10.0;
+      const headingSmooth = 1 - Math.exp(-camFollowRate * frameDt);
       this.cameraHeading += diff * headingSmooth;
     }
 
