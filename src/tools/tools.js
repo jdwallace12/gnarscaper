@@ -919,7 +919,7 @@ export const TOOLS = {
 
   chairlift: {
     name: 'Double Chair',
-    icon: '🚡',
+    icon: '🪑',
     color: '#3b82f6',
     cursor: 'crosshair',
     isBrush: false,

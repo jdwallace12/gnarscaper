@@ -18,8 +18,8 @@ const TREE_VARIANTS = [
   { type: 'oak',      trunkH: 0.7, crownH: 0.8, crownR: 0.8,  color: 0x4a9a4e },
 ];
 
-const MAX_TREES = 8000;
-const MAX_PER_VARIANT = 1000;
+const MAX_TREES = 12000;
+const MAX_PER_VARIANT = 1500;
 
 export class Trees {
   constructor(terrain) {

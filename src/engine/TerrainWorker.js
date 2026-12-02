@@ -469,7 +469,7 @@ function _generateIslands(seed = Math.random() * 1000) {
   }
 }
 
-// Preset: Rolling Hills (gentle undulating countryside, grassy swales & soft knolls)
+// Preset: Rolling Hills (gentle undulating countryside, wooded highland swells + flat front valley side)
 function _generateRollingHills(seed = Math.random() * 1000) {
   const res = resolution;
   const sX = seed * 0.55;
@@ -485,14 +485,21 @@ function _generateRollingHills(seed = Math.random() * 1000) {
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
-      // Low-frequency harmonic swells for broad 1,300-1,800ft pastoral highlands
-      const swell1 = fbm((wnx + sX) * 1.4, (wnz + sZ) * 1.4, 4, 1.8, 0.36);
-      const swell2 = fbm((wnx + sX + 80) * 2.8, (wnz + sZ + 80) * 2.8, 4, 1.8, 0.30);
-      const meadowDetail = fbm((wnx + sX) * 6.5, (wnz + sZ) * 6.5, 3, 2.0, 0.25) * 12.0;
+      // Low-frequency harmonic swells for broad 1,800-2,250ft pastoral highlands
+      const swell1 = fbm((wnx + sX) * 1.35, (wnz + sZ) * 1.35, 4, 1.8, 0.36);
+      const swell2 = fbm((wnx + sX + 80) * 2.7, (wnz + sZ + 80) * 2.7, 4, 1.8, 0.30);
+      const meadowDetail = fbm((wnx + sX) * 6.5, (wnz + sZ) * 6.5, 3, 2.0, 0.25) * 15.0;
 
-      const hillH = (swell1 * 110.0 + swell2 * 52.0 + meadowDetail + 58.0);
+      // Smoothly flatten one side (+Z front base) into a ground-level valley meadow for lifts & runouts
+      const shorelineMeander = fbm((nx + sX) * 2.2, 3.7, 2, 2.0, 0.4) * 0.06;
+      const sideT = Math.max(0, Math.min(1, ((0.80 + shorelineMeander) - nz) / 0.24));
+      const hillMask = sideT * sideT * (3.0 - 2.0 * sideT);
 
-      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
+      const rawHillH = swell1 * 150.0 + swell2 * 72.0 + meadowDetail + 80.0;
+      const baseFlat = 4.5;
+      const hillH = baseFlat + Math.max(0, rawHillH) * hillMask;
+
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 12), 1 - Math.pow(2 * nz - 1, 12));
       heightmap[z * res + x] = Math.max(0, hillH * edge);
     }
   }

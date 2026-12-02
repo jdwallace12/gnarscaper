@@ -30,8 +30,8 @@ export const TERRAIN_PRESETS = [
   {
     id: "rolling_hills",
     name: "Rolling Hills",
-    icon: "🌾",
-    description: "Gentle pastoral slopes & soft grassy knolls",
+    icon: "🌳",
+    description: "Wooded pastoral slopes & soft grassy knolls",
     seaLevel: 1,
     snowPack: 28,
     baseElevation: 0,

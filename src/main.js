@@ -251,19 +251,22 @@ playerSkier.onCameraPresetChange = (preset) => {
   ui.updateCameraPreset(preset);
 };
 
-function generateInitialFoliage() {
+function generateInitialFoliage(presetId = null) {
   const mapSize = terrain.size;
+  const isRollingHills = presetId === 'rolling_hills';
 
-  // Let's place clusters of trees
-  const numTreeClusters = 55;
+  // Let's place clusters of trees (heavily forested for Rolling Hills)
+  const numTreeClusters = isRollingHills ? 145 : 55;
+  const maxTreelineOffset = isRollingHills ? 210.0 : 75.0;
+
   for (let i = 0; i < numTreeClusters; i++) {
     const tx = (Math.random() - 0.5) * mapSize;
     const tz = (Math.random() - 0.5) * mapSize;
     const h = terrain.getInterpolatedHeight(tx, tz);
     
-    if (h > seaLevel + 1.0 && h < seaLevel + 75.0) {
-      const radius = 12 + Math.random() * 16;
-      const density = 4 + Math.random() * 4;
+    if (h > seaLevel + 1.0 && h < seaLevel + maxTreelineOffset) {
+      const radius = isRollingHills ? (13 + Math.random() * 15) : (12 + Math.random() * 16);
+      const density = isRollingHills ? (6 + Math.random() * 4) : (4 + Math.random() * 4);
       trees.placeCluster(tx, tz, radius, density, seaLevel);
     }
   }
@@ -277,7 +280,7 @@ terrain.addOnInitListener((msg) => {
     firstInit = false;
     generateInitialFoliage();
   } else if (msg && msg.type === 'preset_done') {
-    generateInitialFoliage();
+    generateInitialFoliage(msg.preset);
     water.updateDepthMap();
     clouds.updatePositions(seaLevel);
     trees.updatePositions(seaLevel);
