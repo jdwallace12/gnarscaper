@@ -237,25 +237,46 @@ function _generateGiantPeaks(seed = Math.random() * 1000) {
   _smoothHeightmap(1, 0.35);
 }
 
-// Cellular overlapping mushroom-pillow lobe helper for stepped freeski pillow lines
-function _pillowLobe(px, py, radius = 0.68) {
+// Cellular overlapping horizontal mushroom-pillow lobe helper for stepped freeski pillow lines.
+// Supports optional contour-tangent elongation (tx, tz) so pillows stretch horizontally across slopes
+// with generous overlap (radius ~0.92) to avoid trapping skiers in deep low gaps between pillows.
+function _pillowLobe(px, py, radius = 0.92, tx = 1, tz = 0, aniso = 0) {
   const ix = Math.floor(px);
   const iy = Math.floor(py);
   let maxPillow = 0;
 
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
+  // Compress distance along contour tangent (tx, tz) -> stretches pillow horizontally along slope
+  const invLong = 1.0 / (1.0 + aniso * 0.80); // e.g. 1 / 1.80 = 0.556 (1.8x wider horizontally)
+  const invShort = 1.0 + aniso * 0.25;       // slightly crisper drop-off down the fall line
+
+  const range = aniso > 0.01 ? 2 : 1;
+  for (let dy = -range; dy <= range; dy++) {
+    for (let dx = -range; dx <= range; dx++) {
       const cx = ix + dx;
       const cy = iy + dy;
-      const jx = 0.15 + hash(cx * 17 + 3, cy * 31 + 7) * 0.70;
-      const jy = 0.15 + hash(cx * 53 + 11, cy * 19 + 23) * 0.70;
-      const dist = Math.hypot(px - (cx + jx), py - (cy + jy));
+      const jx = 0.16 + hash(cx * 17 + 3, cy * 31 + 7) * 0.68;
+      const jy = 0.16 + hash(cx * 53 + 11, cy * 19 + 23) * 0.68;
+      const vx = px - (cx + jx);
+      const vy = py - (cy + jy);
+
+      let dist;
+      if (aniso > 0.01) {
+        const along = (vx * tx + vy * tz) * invLong;
+        const across = (-vx * tz + vy * tx) * invShort;
+        dist = Math.hypot(along, across);
+      } else {
+        dist = Math.hypot(vx, vy);
+      }
+
       const r = Math.max(0, 1.0 - dist / radius);
       if (r > 0) {
-        // Plump, rounded snow-cap deck on top with steep granite cliff drop at the rim
-        const dome = 1.0 - Math.pow(1.0 - r, 2.8);
+        // Pronounced flat-to-drop pillow: broad rounded snow cushion on top, steep drop around outer rim
+        const t = Math.min(1.0, r / 0.72);
+        const lipDrop = t * t * (3.0 - 2.0 * t);
+        const softCrown = 1.0 - Math.pow(1.0 - r, 1.8);
+        const dome = lipDrop * 0.78 + softCrown * 0.22;
         const cellHash = hash(cx * 97 + 5, cy * 61 + 13);
-        const h = dome * (0.55 + cellHash * 0.75);
+        const h = dome * (0.72 + cellHash * 0.44);
         if (h > maxPillow) maxPillow = h;
       }
     }
@@ -264,49 +285,114 @@ function _pillowLobe(px, py, radius = 0.68) {
   return maxPillow;
 }
 
-// Preset: Pillows (peaks and ridges built of stacked, overlapping snow-capped pillow cushions)
+// Preset: Pillows (tall central mountain built of tight horizontal snow pillows + flat lift-base perimeter)
 function _generatePillows(seed = Math.random() * 1000) {
   const res = resolution;
   const sX = seed * 0.81;
   const sZ = seed * 1.19;
+
+  // Pass 1: Compute tall centered radial mountain massif + flat perimeter apron for lifts
+  const macroMap = new Float32Array(res * res);
+  const maskMap = new Float32Array(res * res);
+  const wnxMap = new Float32Array(res * res);
+  const wnzMap = new Float32Array(res * res);
 
   for (let z = 0; z < res; z++) {
     for (let x = 0; x < res; x++) {
       const nx = x / res;
       const nz = z / res;
 
-      const wX = fbm((nx + seed) * 2.4, (nz + seed) * 2.4, 3, 2.0, 0.45) * 0.12;
-      const wZ = fbm((nx + seed + 77) * 2.4, (nz + seed + 77) * 2.4, 3, 2.0, 0.45) * 0.12;
+      const wX = fbm((nx + seed) * 2.2, (nz + seed) * 2.2, 3, 2.0, 0.42) * 0.075;
+      const wZ = fbm((nx + seed + 77) * 2.2, (nz + seed + 77) * 2.2, 3, 2.0, 0.42) * 0.075;
       const wnx = nx + wX;
       const wnz = nz + wZ;
+      const i = z * res + x;
+      wnxMap[i] = wnx;
+      wnzMap[i] = wnz;
 
-      // Mountain massif envelope peaking around ~320 units base so pillow stacks dominate upper peaks
-      const ridgeMacro = ridgedNoise((wnx + sX) * 2.1, (wnz + sZ) * 2.1, 4, 2.0, 0.45);
-      const slopeFbm = fbm((wnx + sX + 33) * 2.3, (wnz + sZ + 33) * 2.3, 4, 2.0, 0.43);
-      const centralMass = Math.max(0, 1.0 - Math.hypot((wnx - 0.5) * 1.35, (wnz - 0.5) * 1.35));
-      const macroH = 16.0 + Math.pow(ridgeMacro, 1.08) * 230.0 + (slopeFbm + 0.35) * 85.0 + centralMass * 65.0;
+      // Slim ground-level perimeter ring (~16-24 world units around edges) just wide enough for lift bases
+      const boxDist = Math.max(Math.abs(nx - 0.5), Math.abs(nz - 0.5)) * 2.0; // 0..1
+      const boxGuard = Math.max(0, Math.min(1, (0.93 - boxDist) / 0.11));
+      const boxSmooth = boxGuard * boxGuard * (3.0 - 2.0 * boxGuard);
 
-      // Pillow intensity ramps UP with elevation so summits and upper ridges are built of pillows
-      const peakWeight = 0.30 + 0.95 * Math.min(1.0, Math.max(0, (macroH - 18.0) / 170.0));
+      const dxC = (wnx - 0.5) * 2.0;
+      const dzC = (wnz - 0.5) * 2.0;
+      const distC = Math.hypot(dxC, dzC);
+      const rawCone = Math.max(0, 1.0 - distC / 0.90);
+      const coneEnv = rawCone * boxSmooth;
+      const smoothCone = coneEnv * coneEnv * (3.0 - 2.0 * coneEnv);
+      const radialSlope = coneEnv * 0.45 + smoothCone * 0.55;
+      maskMap[i] = coneEnv;
 
-      // Multi-scale overlapping cellular cushions: mega peak tiers + big boulders + medium step-downs
-      const pMega = _pillowLobe((wnx + sX * 0.09) * 8.5, (wnz + sZ * 0.09) * 8.5, 0.72);
-      const pBig  = _pillowLobe((wnx + sX * 0.17 + 4.2) * 15.5, (wnz + sZ * 0.17 + 7.8) * 15.5, 0.70);
-      const pMed  = _pillowLobe((wnx + sX * 0.29 + 11.4) * 26.0, (wnz + sZ * 0.29 + 3.6) * 26.0, 0.68);
-
-      // Subtle ridge-line clustering while still letting pillows blanket upper mountain peaks
-      const lineMask = ridgedNoise((wnx + sX + 12) * 3.8, (wnz + sZ + 12) * 3.8, 3, 2.0, 0.45);
-      const pillowMass = pMega * 52.0 + pBig * 34.0 + pMed * (12.0 + 10.0 * lineMask);
-
-      const totalH = macroH + pillowMass * peakWeight;
-
-      const edge = Math.min(1 - Math.pow(2 * nx - 1, 6), 1 - Math.pow(2 * nz - 1, 6));
-      heightmap[z * res + x] = Math.max(0, totalH * edge);
+      // Radiating mountain spines & gentle organic variation confined inside the central massif
+      const ridgeSpines = ridgedNoise((wnx + sX) * 2.4, (wnz + sZ) * 2.4, 3, 2.0, 0.44);
+      const slopeFbm = fbm((wnx + sX + 33) * 2.2, (wnz + sZ + 33) * 2.2, 3, 2.0, 0.42);
+      const baseGround = 4.5;
+      macroMap[i] =
+        baseGround +
+        radialSlope * 255.0 +
+        Math.pow(ridgeSpines, 1.15) * 72.0 * smoothCone +
+        (slopeFbm + 0.35) * 24.0 * smoothCone;
     }
   }
-  _smoothHeightmap(1, 0.16);
 
-  // Blanket pillows & mountain faces in deep snow with only rare subtle rock hints on sheer drops
+  // Pass 2: Build tight horizontal contour shelves + close-packed horizontal pillows on all 360° slopes
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const i = z * res + x;
+      const nx = x / res;
+      const nz = z / res;
+      const wnx = wnxMap[i];
+      const wnz = wnzMap[i];
+      const baseH = macroMap[i];
+      const coneEnv = maskMap[i];
+
+      // Smooth macro gradient across +/-3 cells to orient horizontal pillows along contours
+      const xL = Math.max(0, x - 3);
+      const xR = Math.min(res - 1, x + 3);
+      const zU = Math.max(0, z - 3);
+      const zD = Math.min(res - 1, z + 3);
+      const gx = macroMap[z * res + xR] - macroMap[z * res + xL];
+      const gz = macroMap[zD * res + x] - macroMap[zU * res + x];
+      const gradMag = Math.hypot(gx, gz);
+
+      const tx = gradMag > 0.001 ? (-gz / gradMag) : 1;
+      const tz = gradMag > 0.001 ? (gx / gradMag) : 0;
+      const aniso = Math.min(1.0, gradMag / 12.0);
+
+      // Bold flat-to-drop rounded shelf staircase cascading down all sides of the central peak
+      const shelfPeriod = 20.0;
+      const shelfWarp = fbm((wnx + sX + 51) * 2.6, (wnz + sZ + 51) * 2.6, 2, 2.0, 0.4) * 0.35;
+      const phase = baseH / shelfPeriod + shelfWarp;
+      const pFrac = phase - Math.floor(phase);
+      const shelfCurve = pFrac < 0.30
+        ? (0.5 - 0.5 * Math.cos(Math.PI * (pFrac / 0.30))) * 0.88
+        : 0.88 + ((pFrac - 0.30) / 0.70) * 0.12;
+      const terracedH = (Math.floor(phase) + shelfCurve - shelfWarp) * shelfPeriod;
+      const shelfWeight = Math.min(1.0, coneEnv * 2.2);
+      const shapedMacroH = baseH * (1.0 - 0.86 * shelfWeight) + terracedH * (0.86 * shelfWeight);
+
+      // Fade pillows cleanly to 0 at the base apron so the lift perimeter stays flat and clean
+      const peakWeight = Math.min(1.0, coneEnv * 1.9) * (0.45 + 0.85 * coneEnv);
+
+      // Pronounced, sculptural overlapping horizontal pillows with distinct rounded drops between cushions
+      const pMega = _pillowLobe((wnx + sX * 0.09) * 8.8, (wnz + sZ * 0.09) * 8.8, 0.74, tx, tz, aniso * 0.9);
+      const pBig  = _pillowLobe((wnx + sX * 0.17 + 4.2) * 14.5, (wnz + sZ * 0.17 + 7.8) * 14.5, 0.72, tx, tz, aniso);
+      const pMed  = _pillowLobe((wnx + sX * 0.29 + 11.4) * 23.0, (wnz + sZ * 0.29 + 3.6) * 23.0, 0.70, tx, tz, aniso * 0.85);
+
+      const lineMask = ridgedNoise((wnx + sX + 12) * 3.8, (wnz + sZ + 12) * 3.8, 3, 2.0, 0.45);
+      const pillowMass = pMega * 40.0 + pBig * 30.0 + pMed * (9.0 + 6.0 * lineMask);
+
+      const totalH = shapedMacroH + pillowMass * peakWeight;
+
+      // Keep perimeter belt solid at ground level (~4.5), tapering only at absolute map edge pixels
+      const edge = Math.min(1 - Math.pow(2 * nx - 1, 16), 1 - Math.pow(2 * nz - 1, 16));
+      heightmap[i] = Math.max(0, totalH * edge);
+    }
+  }
+  _smoothHeightmap(1, 0.14);
+
+  // Blanket pillows, peak, and flat lift perimeter in crisp snow with rare subtle rock hints on sheer drops
   const spacing = size / (res - 1);
   const invSpacing2 = 1 / (2 * spacing);
   for (let gz = 0; gz < res; gz++) {
@@ -321,7 +407,7 @@ function _generatePillows(seed = Math.random() * 1000) {
       const gradZ = (hD - hU) * invSpacing2;
       const steepness = Math.sqrt(gradX * gradX + gradZ * gradZ);
 
-      const valleyCover = Math.min(1.0, Math.max(0, (h - 2.0) / 10.0));
+      const valleyCover = Math.min(1.0, Math.max(0, (h - 1.5) / 3.0));
       // Only let a very faint touch of rock show on extreme vertical drops (> 3.6 slope)
       const extremeDrop = Math.min(1.0, Math.max(0, (steepness - 3.6) / 1.8));
       snowmap[i] = valleyCover * (1.0 - extremeDrop * 0.25);
