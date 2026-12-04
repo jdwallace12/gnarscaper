@@ -1,5 +1,6 @@
 import { TOOLS } from '../tools/tools.js';
 import { TERRAIN_PRESETS } from '../engine/TerrainPresets.js';
+import { ICONS } from './icons.js';
 
 export class UI {
   constructor({ onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset }) {
@@ -17,10 +18,10 @@ export class UI {
     parent.appendChild(dpad);
 
     const dirs = [
-      { id: 'up', icon: '▲', key: 'up' },
-      { id: 'left', icon: '◀', key: 'left' },
-      { id: 'right', icon: '▶', key: 'right' },
-      { id: 'down', icon: '▼', key: 'down' }
+      { id: 'up', icon: ICONS.dpadUp, key: 'up' },
+      { id: 'left', icon: ICONS.dpadLeft, key: 'left' },
+      { id: 'right', icon: ICONS.dpadRight, key: 'right' },
+      { id: 'down', icon: ICONS.dpadDown, key: 'down' }
     ];
 
     dirs.forEach(d => {
@@ -57,10 +58,10 @@ export class UI {
     parent.appendChild(actions);
 
     const actionBtns = [
-      { id: 'exit', icon: '❌', key: 'exit' },
-      { id: 'view', icon: '🥽', key: 'view' },
-      { id: 'jump', icon: '🚀', key: 'jump' },
-      { id: 'parachute', icon: '🪂', key: 'parachute' }
+      { id: 'exit', icon: ICONS.close, key: 'exit' },
+      { id: 'view', icon: ICONS.goggles, key: 'view' },
+      { id: 'jump', icon: ICONS.jump, key: 'jump' },
+      { id: 'parachute', icon: ICONS.parachute, key: 'parachute' }
     ];
 
     actionBtns.forEach(a => {
@@ -179,7 +180,7 @@ export class UI {
     // Ski Mode Button
     const skiBtn = document.createElement('button');
     skiBtn.className = 'ski-mode-btn';
-    skiBtn.innerHTML = '🎿 Ski Mode';
+    skiBtn.innerHTML = `${ICONS.skiTrail} Ski Mode`;
     skiBtn.title = 'Enter 3rd person skiing! (ESC to exit)';
     skiBtn.style.height = '38px';
     skiBtn.style.display = 'flex';
@@ -206,7 +207,7 @@ export class UI {
     resetCamBtn.style.pointerEvents = 'auto';
     resetCamBtn.style.whiteSpace = 'nowrap';
     resetCamBtn.style.overflow = 'hidden';
-    resetCamBtn.innerHTML = '<span style="font-size:1.1rem; line-height:1">🔄</span> Reset View';
+    resetCamBtn.innerHTML = `<span style="display:inline-flex; line-height:1">${ICONS.rotate}</span> Reset View`;
     resetCamBtn.title = 'Reset camera to starting position';
     resetCamBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -218,7 +219,7 @@ export class UI {
     // Tip / Donate Button (Topbar)
     // const tipBtn = document.createElement('button');
     // tipBtn.className = 'tip-me-btn';
-    // tipBtn.innerHTML = '<span>☕</span> Tip Me';
+    // tipBtn.innerHTML = `<span>${ICONS.coffee}</span> Tip Me`;
     // tipBtn.title = 'Support GnarScaper development!';
     // tipBtn.addEventListener('click', (e) => {
     //   e.stopPropagation();
@@ -229,7 +230,7 @@ export class UI {
     // Title
     const title = document.createElement('div');
     title.className = 'sidebar-title';
-    title.innerHTML = '<span class="logo-icon">🏔️</span> GnarScaper';
+    title.innerHTML = `<span class="logo-icon">${ICONS.logo}</span> GnarScaper`;
     sidebar.appendChild(title);
 
     // Subtitle
@@ -286,6 +287,35 @@ export class UI {
       });
       
       sidebar.appendChild(toolGrid);
+
+      // Place Terrain Styles right below Camera tools
+      if (category === 'Camera') {
+        sidebar.appendChild(this._divider());
+
+        const presetSectionLabel = document.createElement('div');
+        presetSectionLabel.className = 'section-label';
+        presetSectionLabel.textContent = 'Terrain Styles';
+        sidebar.appendChild(presetSectionLabel);
+
+        const presetGrid = document.createElement('div');
+        presetGrid.className = 'terrain-preset-grid';
+
+        this.presetButtons = {};
+        TERRAIN_PRESETS.forEach(p => {
+          const btn = document.createElement('button');
+          btn.className = 'terrain-preset-btn';
+          btn.innerHTML = `<span class="preset-icon">${p.icon}</span><span class="preset-name">${p.name}</span>`;
+          btn.title = `${p.name}: ${p.description}`;
+          btn.addEventListener('click', () => {
+            if (this.callbacks.onGeneratePreset) {
+              this.callbacks.onGeneratePreset(p.id);
+            }
+          });
+          this.presetButtons[p.id] = btn;
+          presetGrid.appendChild(btn);
+        });
+        sidebar.appendChild(presetGrid);
+      }
     });
 
     sidebar.appendChild(this._divider());
@@ -337,33 +367,6 @@ export class UI {
       this.callbacks.onTreeDensity(v);
     });
     this.treeDensitySlider.parentElement.style.marginBottom = '15px';
-
-    sidebar.appendChild(this._divider());
-
-    // Terrain Presets
-    const presetSectionLabel = document.createElement('div');
-    presetSectionLabel.className = 'section-label';
-    presetSectionLabel.textContent = 'Terrain Styles';
-    sidebar.appendChild(presetSectionLabel);
-
-    const presetGrid = document.createElement('div');
-    presetGrid.className = 'terrain-preset-grid';
-
-    this.presetButtons = {};
-    TERRAIN_PRESETS.forEach(p => {
-      const btn = document.createElement('button');
-      btn.className = 'terrain-preset-btn';
-      btn.innerHTML = `<span class="preset-icon">${p.icon}</span><span class="preset-name">${p.name}</span>`;
-      btn.title = `${p.name}: ${p.description}`;
-      btn.addEventListener('click', () => {
-        if (this.callbacks.onGeneratePreset) {
-          this.callbacks.onGeneratePreset(p.id);
-        }
-      });
-      this.presetButtons[p.id] = btn;
-      presetGrid.appendChild(btn);
-    });
-    sidebar.appendChild(presetGrid);
 
     sidebar.appendChild(this._divider());
 
@@ -428,10 +431,10 @@ export class UI {
     presetRow.style.marginBottom = '12px';
 
     const presets = [
-      { id: 'golden', name: 'Golden Hour 🌅', hours: 17.5 },
-      { id: 'noon', name: 'Alpine Noon ☀️', hours: 12.0 },
-      { id: 'sunset', name: 'Sunset 🌇', hours: 19.2 },
-      { id: 'night', name: 'Starlight 🌌', hours: 22.0 }
+      { id: 'golden', name: 'Golden Hour', icon: ICONS.goldenHour, hours: 17.5 },
+      { id: 'noon',   name: 'Alpine Noon', icon: ICONS.noon,       hours: 12.0 },
+      { id: 'sunset', name: 'Sunset',      icon: ICONS.sunset,     hours: 19.2 },
+      { id: 'night',  name: 'Starlight',   icon: ICONS.night,      hours: 22.0 }
     ];
 
     presets.forEach(p => {
@@ -440,7 +443,11 @@ export class UI {
       btn.style.fontSize = '0.68rem';
       btn.style.padding = '6px 4px';
       btn.style.whiteSpace = 'nowrap';
-      btn.innerText = p.name;
+      btn.style.display = 'inline-flex';
+      btn.style.alignItems = 'center';
+      btn.style.justifyContent = 'center';
+      btn.style.gap = '5px';
+      btn.innerHTML = `<span>${p.name}</span>${p.icon}`;
       btn.title = `Switch to ${p.name}`;
       btn.addEventListener('click', () => {
         this.setLightingPreset(p.id, p.hours);
@@ -484,7 +491,7 @@ export class UI {
     snowLabel.style.justifyContent = 'space-between';
     snowLabel.style.width = '100%';
     snowLabel.style.cursor = 'pointer';
-    snowLabel.innerHTML = '<span>❄️ Let it Snow!</span>';
+    snowLabel.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${ICONS.snow} Let it Snow!</span>`;
     const snowCheckbox = document.createElement('input');
     snowCheckbox.type = 'checkbox';
     snowCheckbox.addEventListener('change', (e) => {
@@ -504,7 +511,7 @@ export class UI {
     cloudsLabel.style.justifyContent = 'space-between';
     cloudsLabel.style.width = '100%';
     cloudsLabel.style.cursor = 'pointer';
-    cloudsLabel.innerHTML = '<span>☁️ Snow Clouds</span>';
+    cloudsLabel.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${ICONS.cloud} Snow Clouds</span>`;
     const cloudsCheckbox = document.createElement('input');
     cloudsCheckbox.type = 'checkbox';
     cloudsCheckbox.addEventListener('change', (e) => {
@@ -524,7 +531,7 @@ export class UI {
     tourLabel.style.justifyContent = 'space-between';
     tourLabel.style.width = '100%';
     tourLabel.style.cursor = 'pointer';
-    tourLabel.innerHTML = '<span>🚁 Terrain Tour</span>';
+    tourLabel.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${ICONS.tour} Terrain Tour</span>`;
     const tourCheckbox = document.createElement('input');
     tourCheckbox.type = 'checkbox';
     tourCheckbox.addEventListener('change', (e) => {
@@ -544,7 +551,7 @@ export class UI {
     trailsLabel.style.justifyContent = 'space-between';
     trailsLabel.style.width = '100%';
     trailsLabel.style.cursor = 'pointer';
-    trailsLabel.innerHTML = '<span>🎿 Skier Trails <kbd style="margin-left:8px; opacity:0.6;">T</kbd></span>';
+    trailsLabel.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${ICONS.skiTrail} Skier Trails <kbd style="margin-left:4px; opacity:0.75;">T</kbd></span>`;
     this.trailsCheckbox = document.createElement('input');
     this.trailsCheckbox.type = 'checkbox';
     this.trailsCheckbox.checked = true; // On by default
@@ -576,10 +583,10 @@ export class UI {
         </div>
         <div class="skier-hud-divider"></div>
         <button class="skier-view-toggle-btn" id="skier-view-btn" title="Switch to 1st Person View (Press V)">
-          <span id="skier-view-icon">🥽</span> <span id="skier-view-text">1st Person</span>
+          <span id="skier-view-icon">${ICONS.goggles}</span> <span id="skier-view-text">1st Person</span>
         </button>
         <button class="skier-cam-preset-btn" id="skier-cam-preset-btn" title="Cycle Camera Angle (Press C)">
-          <span id="skier-cam-preset-icon">🎥</span> <span id="skier-cam-preset-text">Follow</span>
+          <span id="skier-cam-preset-icon">${ICONS.videoCam}</span> <span id="skier-cam-preset-text">Follow</span>
         </button>
         <div class="skier-hud-divider skier-hud-main-divider"></div>
         <div class="skier-hud-controls" id="skier-controls">
@@ -618,12 +625,12 @@ export class UI {
 
     this.undoBtn = document.createElement('button');
     this.undoBtn.className = 'history-btn disabled';
-    this.undoBtn.innerHTML = '↩ Undo';
+    this.undoBtn.innerHTML = `${ICONS.undo} Undo`;
     this.undoBtn.addEventListener('click', () => this.callbacks.onUndo());
 
     this.redoBtn = document.createElement('button');
     this.redoBtn.className = 'history-btn disabled';
-    this.redoBtn.innerHTML = 'Redo ↪';
+    this.redoBtn.innerHTML = `Redo ${ICONS.redo}`;
     this.redoBtn.addEventListener('click', () => this.callbacks.onRedo());
 
     historyRow.appendChild(this.undoBtn);
@@ -635,7 +642,7 @@ export class UI {
 
     const resetBtn = document.createElement('button');
     resetBtn.className = 'reset-btn';
-    resetBtn.innerHTML = '🔄 Start Fresh';
+    resetBtn.innerHTML = `${ICONS.reset} Start Fresh`;
     resetBtn.addEventListener('click', () => {
       if (confirm('Reset everything? This will clear the terrain and all trees.')) {
         this.callbacks.onReset();
@@ -651,7 +658,7 @@ export class UI {
 
     this.saveBtn = document.createElement('button');
     this.saveBtn.className = 'history-btn';
-    this.saveBtn.innerHTML = '💾 Save';
+    this.saveBtn.innerHTML = `${ICONS.save} Save`;
     this.saveBtn.title = 'Saves to current file (Ctrl+S)';
     this.saveBtn.addEventListener('click', () => {
       if (this.callbacks.onSave) this.callbacks.onSave(false);
@@ -659,7 +666,7 @@ export class UI {
 
     const saveAsBtn = document.createElement('button');
     saveAsBtn.className = 'history-btn';
-    saveAsBtn.innerHTML = '💾 Save As...';
+    saveAsBtn.innerHTML = `${ICONS.save} Save As...`;
     saveAsBtn.style.fontSize = '0.75rem'; // Make it slightly smaller to fit
     saveAsBtn.addEventListener('click', () => {
       if (this.callbacks.onSave) this.callbacks.onSave(true);
@@ -667,7 +674,7 @@ export class UI {
 
     const loadBtn = document.createElement('button');
     loadBtn.className = 'history-btn';
-    loadBtn.innerHTML = '📂 Load';
+    loadBtn.innerHTML = `${ICONS.load} Load`;
     loadBtn.addEventListener('click', () => {
       if (this.callbacks.onLoad) this.callbacks.onLoad();
     });
@@ -697,7 +704,7 @@ export class UI {
     sidebar.appendChild(this._divider());
     const sidebarTipBtn = document.createElement('button');
     sidebarTipBtn.className = 'sidebar-tip-btn';
-    sidebarTipBtn.innerHTML = '💖 Support GnarScaper';
+    sidebarTipBtn.innerHTML = `${ICONS.heart} Support GnarScaper`;
     sidebarTipBtn.title = 'Support creator & future updates';
     sidebarTipBtn.addEventListener('click', () => this.openTipModal());
     sidebar.appendChild(sidebarTipBtn);
@@ -718,7 +725,7 @@ export class UI {
         <button class="tip-modal-close" id="tip-modal-close" title="Close">&times;</button>
 
         <div class="tip-modal-header">
-          <div class="tip-modal-badge">☕ Support GnarScaper</div>
+          <div class="tip-modal-badge">${ICONS.coffee} Support GnarScaper</div>
           <h2 class="tip-modal-title">Enjoying the Gnar?</h2>
           <p class="tip-modal-subtitle">
             Hope you are enjoying GnarScaper as much as I enjoyed making it! Your support helps fund future features and improvements.
@@ -729,22 +736,22 @@ export class UI {
           <div class="tip-section-label">Select a Donation Amount</div>
           <div class="tip-tiers-grid">
             <button class="tip-tier-card" data-amount="3">
-              <span class="tip-tier-emoji">🟢</span>
+              <span class="tip-tier-emoji">${ICONS.tierGreen}</span>
               <span class="tip-tier-price">$3</span>
               <span class="tip-tier-title">Green Circle</span>
             </button>
             <button class="tip-tier-card active" data-amount="5">
-              <span class="tip-tier-emoji">🟦</span>
+              <span class="tip-tier-emoji">${ICONS.tierBlue}</span>
               <span class="tip-tier-price">$5</span>
               <span class="tip-tier-title">Blue Square</span>
             </button>
             <button class="tip-tier-card" data-amount="10">
-              <span class="tip-tier-emoji" style="transform: rotate(45deg); transform-origin: center center;">⬛</span>
+              <span class="tip-tier-emoji">${ICONS.tierBlack}</span>
               <span class="tip-tier-price">$10</span>
               <span class="tip-tier-title">Black Diamond</span>
             </button>
             <button class="tip-tier-card" data-amount="12">
-              <span style="display:flex;flex-direction:row;"><span class="tip-tier-emoji" style="transform: rotate(45deg); transform-origin: center center;">⬛</span><span class="tip-tier-emoji" style="transform: rotate(45deg); translateX:5px; transform-origin: center center; translate: 2px;">⬛</span></span>
+              <span class="tip-tier-emoji">${ICONS.tierDoubleBlack}</span>
               <span class="tip-tier-price">$12</span>
               <span class="tip-tier-title">Double Black Diamond</span>
             </button>
@@ -755,19 +762,19 @@ export class UI {
           <div class="tip-section-label">Choose Payment Platform</div>
           <div class="tip-platforms-grid">
             <a href="#" target="_blank" rel="noopener noreferrer" class="tip-platform-btn paypal" id="tip-paypal-btn">
-              <span class="platform-icon">🅿️</span> PayPal
+              <span class="platform-icon">${ICONS.wallet}</span> PayPal
             </a>
             <a href="#" target="_blank" rel="noopener noreferrer" class="tip-platform-btn venmo" id="tip-venmo-btn">
-              <span class="platform-icon">📲</span> Venmo
+              <span class="platform-icon">${ICONS.mobilePay}</span> Venmo
             </a>
           </div>
         </div>
 
         <div class="tip-modal-footer">
           <button class="tip-copy-btn" id="tip-copy-btn">
-            <span id="tip-copy-icon">🔗</span> <span id="tip-copy-text">Share / Copy Page Link</span>
+            <span id="tip-copy-icon">${ICONS.link}</span> <span id="tip-copy-text">Share / Copy Page Link</span>
           </button>
-          <div class="tip-thank-you">Thank you for being part of the GnarScaper community! 🏔️</div>
+          <div class="tip-thank-you">Thank you for being part of the GnarScaper community! ${ICONS.logo}</div>
         </div>
       </div>
     `;
@@ -823,11 +830,11 @@ export class UI {
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(window.location.href);
-        copyIcon.textContent = '✅';
+        copyIcon.innerHTML = ICONS.check;
         copyText.textContent = 'Link Copied to Clipboard!';
         copyBtn.classList.add('copied');
         setTimeout(() => {
-          copyIcon.textContent = '🔗';
+          copyIcon.innerHTML = ICONS.link;
           copyText.textContent = 'Share / Copy Page Link';
           copyBtn.classList.remove('copied');
         }, 2500);
@@ -1020,7 +1027,7 @@ export class UI {
   showSaveSuccess() {
     if (this.saveBtn) {
       const oldText = this.saveBtn.innerHTML;
-      this.saveBtn.innerHTML = '✅ Saved!';
+      this.saveBtn.innerHTML = `${ICONS.check} Saved!`;
       setTimeout(() => {
         this.saveBtn.innerHTML = oldText;
       }, 2000);
@@ -1074,7 +1081,7 @@ export class UI {
       `;
     } else if (state === 'snowmobile') {
       el.innerHTML = `
-        <span>🏍️ <b>W/S</b> Throttle/Brake · <b>A/D</b> Steer · <b>Space</b> Launch off! · <b>E</b> Dismount · <b>V</b> ${viewLabel}${camLabel} · <b>N</b> Spawn sled</span>
+        <span>${ICONS.snowmobile} <b>W/S</b> Throttle/Brake · <b>A/D</b> Steer · <b>Space</b> Launch off! · <b>E</b> Dismount · <b>V</b> ${viewLabel}${camLabel} · <b>N</b> Spawn sled</span>
         <span style="opacity:0.65; margin-left:6px;">(Press <b>ESC</b> to exit)</span>
       `;
     } else {
@@ -1094,7 +1101,7 @@ export class UI {
       btn.title = firstPerson ? 'Switch to 3rd Person View (Press V)' : 'Switch to 1st Person View (Press V)';
     }
     // When in 1st person, show option to switch to 3rd person; when in 3rd person, show option to switch to 1st person
-    if (icon) icon.textContent = firstPerson ? '🎥' : '🥽';
+    if (icon) icon.innerHTML = firstPerson ? ICONS.videoCam : ICONS.goggles;
     if (text) text.textContent = firstPerson ? '3rd Person' : '1st Person';
     // Show/hide the camera preset button (only relevant in 3rd person)
     const presetBtn = document.getElementById('skier-cam-preset-btn');
@@ -1104,7 +1111,7 @@ export class UI {
   updateCameraPreset(preset) {
     const icon = document.getElementById('skier-cam-preset-icon');
     const text = document.getElementById('skier-cam-preset-text');
-    if (icon) icon.textContent = preset.icon;
+    if (icon) icon.innerHTML = preset.icon;
     if (text) text.textContent = preset.name;
   }
 
@@ -1114,7 +1121,7 @@ export class UI {
       if (!this._placementHint) {
         this._placementHint = document.createElement('div');
         this._placementHint.id = 'skier-placement-hint';
-        this._placementHint.innerHTML = '🎿 Click anywhere on the terrain to drop in!';
+        this._placementHint.innerHTML = `${ICONS.skiTrail} Click anywhere on the terrain to drop in!`;
         document.body.appendChild(this._placementHint);
       }
       this._placementHint.style.display = 'block';

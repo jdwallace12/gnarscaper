@@ -1,8 +1,10 @@
+import { ICONS } from "../ui/icons.js";
+
 export const TERRAIN_PRESETS = [
   {
     id: "giant_peaks",
     name: "Giant Peaks",
-    icon: "🏔️",
+    icon: ICONS.giantPeaks,
     description: "Towering alpine horns & razor-sharp ridges",
     seaLevel: 1,
     snowPack: 96,
@@ -11,7 +13,7 @@ export const TERRAIN_PRESETS = [
   {
     id: "pillows",
     name: "Pillow Factory",
-    icon: "❄️",
+    icon: ICONS.pillows,
     description:
       "Stepped snow-covered pillow peaks with deep powder cushions",
     seaLevel: 1,
@@ -21,7 +23,7 @@ export const TERRAIN_PRESETS = [
   {
     id: "islands",
     name: "Islands",
-    icon: "🏝️",
+    icon: ICONS.islands,
     description: "Volcanic archipelago surrounded by ocean",
     seaLevel: 8,
     snowPack: 42,
@@ -30,7 +32,7 @@ export const TERRAIN_PRESETS = [
   {
     id: "rolling_hills",
     name: "Rolling Hills",
-    icon: "🌳",
+    icon: ICONS.rollingHills,
     description: "Wooded pastoral slopes & soft grassy knolls",
     seaLevel: 1,
     snowPack: 28,
@@ -39,7 +41,7 @@ export const TERRAIN_PRESETS = [
   {
     id: "steep_deep",
     name: "Steep & Deep",
-    icon: "⛷️",
+    icon: ICONS.steepDeep,
     description:
       "Towering 8,000ft peaks, extreme vertical chutes & powder bowls",
     seaLevel: 0,
@@ -49,7 +51,7 @@ export const TERRAIN_PRESETS = [
   {
     id: "classic",
     name: "Classic Alps",
-    icon: "⛰️",
+    icon: ICONS.classicAlps,
     description: "Balanced mountain pass & alpine valley",
     seaLevel: 1,
     snowPack: 88,

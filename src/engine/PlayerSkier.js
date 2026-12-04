@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Water } from './Water.js';
 import { Snowmobile } from './Snowmobile.js';
+import { ICONS } from '../ui/icons.js';
 
 /**
  * Player-controlled skier for 3rd-person ski mode.
@@ -47,11 +48,11 @@ export class PlayerSkier {
 
     // 3rd-person camera angle presets (cycled with C key)
     this._cameraPresets = [
-      { name: 'Follow',    icon: '🎥', dist: 10.5, height: 9.5,  lookY: 0.4, fov: 55, pitchMul: 5.0, lookPitchMul: 6.0 },
-      { name: 'Close',     icon: '🎬', dist: 5.0,  height: 3.8,  lookY: 0.6, fov: 62, pitchMul: 3.0, lookPitchMul: 4.0 },
-      { name: 'Cinematic', icon: '🎞️', dist: 18.0, height: 14.0, lookY: 0.2, fov: 48, pitchMul: 6.0, lookPitchMul: 7.0 },
-      { name: 'Top Down',  icon: '🛰️', dist: 2.0,  height: 22.0, lookY: 0.0, fov: 50, pitchMul: 2.0, lookPitchMul: 1.0 },
-      { name: 'Low',       icon: '📷', dist: 7.0,  height: 2.2,  lookY: 0.8, fov: 68, pitchMul: 2.5, lookPitchMul: 3.0 },
+      { name: 'Follow',    icon: ICONS.videoCam,  dist: 10.5, height: 9.5,  lookY: 0.4, fov: 55, pitchMul: 5.0, lookPitchMul: 6.0 },
+      { name: 'Close',     icon: ICONS.closeCam,  dist: 5.0,  height: 3.8,  lookY: 0.6, fov: 62, pitchMul: 3.0, lookPitchMul: 4.0 },
+      { name: 'Cinematic', icon: ICONS.cinematic, dist: 18.0, height: 14.0, lookY: 0.2, fov: 48, pitchMul: 6.0, lookPitchMul: 7.0 },
+      { name: 'Top Down',  icon: ICONS.topDown,   dist: 2.0,  height: 22.0, lookY: 0.0, fov: 50, pitchMul: 2.0, lookPitchMul: 1.0 },
+      { name: 'Low',       icon: ICONS.lowCam,    dist: 7.0,  height: 2.2,  lookY: 0.8, fov: 68, pitchMul: 2.5, lookPitchMul: 3.0 },
     ];
     this._cameraPresetIdx = 0;
     this.onCameraPresetChange = null;

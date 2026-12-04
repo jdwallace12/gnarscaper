@@ -4,11 +4,12 @@
  */
 
 import { fbm, ridgedNoise } from '../engine/noise.js';
+import { ICONS } from '../ui/icons.js';
 
 export const TOOLS = {
   camera: {
     name: 'Rotate Camera',
-    icon: '🔄',
+    icon: ICONS.rotate,
     color: '#9ca3af',
     cursor: 'grab',
     isBrush: false,
@@ -18,7 +19,7 @@ export const TOOLS = {
 
   pan_camera: {
     name: 'Pan Camera',
-    icon: '🖐️',
+    icon: ICONS.pan,
     color: '#9ca3af',
     cursor: 'grab',
     isBrush: false,
@@ -29,7 +30,7 @@ export const TOOLS = {
   
   raise: {
     name: 'Raise',
-    icon: '⛰️',
+    icon: ICONS.raise,
     color: '#4ade80',
     cursor: 'crosshair',
     isBrush: true,
@@ -47,7 +48,7 @@ export const TOOLS = {
   
   hill: {
     name: 'Hill',
-    icon: '🏔️',
+    icon: ICONS.hill,
     color: '#86efac',
     cursor: 'crosshair',
     isBrush: true,
@@ -66,7 +67,7 @@ export const TOOLS = {
 
   peak: {
     name: 'Peak',
-    icon: '🗻',
+    icon: ICONS.peak,
     color: '#d946ef',
     cursor: 'crosshair',
     isBrush: true,
@@ -85,7 +86,7 @@ export const TOOLS = {
 
   couloir: {
     name: 'Couloir',
-    icon: '⚡',
+    icon: ICONS.couloir,
     color: '#e2e8f0',
     cursor: 'crosshair',
     isBrush: true,
@@ -102,7 +103,7 @@ export const TOOLS = {
 
   spires: {
     name: 'Spires',
-    icon: '🌵',
+    icon: ICONS.spires,
     color: '#ea580c',
     cursor: 'crosshair',
     isBrush: true,
@@ -137,7 +138,7 @@ export const TOOLS = {
 
   cliff: {
     name: 'Cliff Band',
-    icon: '🧗',
+    icon: ICONS.cliff,
     color: '#71717a',
     cursor: 'crosshair',
     isBrush: true,
@@ -174,7 +175,7 @@ export const TOOLS = {
 
   lower: {
     name: 'Lower',
-    icon: '🕳️',
+    icon: ICONS.lower,
     color: '#60a5fa',
     cursor: 'crosshair',
     isBrush: true,
@@ -188,7 +189,7 @@ export const TOOLS = {
 
   bowl: {
     name: 'Bowl',
-    icon: '🥣',
+    icon: ICONS.bowl,
     color: '#a78bfa',
     cursor: 'crosshair',
     isBrush: true,
@@ -208,7 +209,7 @@ export const TOOLS = {
 
   smooth: {
     name: 'Smooth',
-    icon: '🌊',
+    icon: ICONS.smooth,
     color: '#c084fc',
     cursor: 'crosshair',
     isBrush: true,
@@ -237,7 +238,7 @@ export const TOOLS = {
 
   roughen: {
     name: 'Roughen',
-    icon: '📊',
+    icon: ICONS.roughen,
     color: '#a78bfa',
     cursor: 'crosshair',
     isBrush: true,
@@ -261,7 +262,7 @@ export const TOOLS = {
 
   erode: {
     name: 'Erode',
-    icon: '💧',
+    icon: ICONS.erode,
     color: '#78716c',
     cursor: 'crosshair',
     isBrush: true,
@@ -311,7 +312,7 @@ export const TOOLS = {
 
   flatten: {
     name: 'Flatten',
-    icon: '⬜',
+    icon: ICONS.flatten,
     color: '#fbbf24',
     cursor: 'crosshair',
     isBrush: true,
@@ -331,7 +332,7 @@ export const TOOLS = {
 
   ramp: {
     name: 'Ramp',
-    icon: '📐',
+    icon: ICONS.ramp,
     color: '#f97316',
     cursor: 'crosshair',
     isBrush: true,
@@ -379,7 +380,7 @@ export const TOOLS = {
 
   jump: {
     name: 'Ski Jump',
-    icon: '🚀',
+    icon: ICONS.jump,
     color: '#f43f5e',
     cursor: 'crosshair',
     isBrush: true,
@@ -460,7 +461,7 @@ export const TOOLS = {
 
   ski_trail: {
     name: 'Ski Trail',
-    icon: '🎿',
+    icon: ICONS.skiTrail,
     color: '#38bdf8',
     cursor: 'crosshair',
     isBrush: true,
@@ -497,7 +498,7 @@ export const TOOLS = {
 
   halfpipe: {
     name: 'Half Pipe',
-    icon: '🛹',
+    icon: ICONS.halfpipe,
     color: '#06b6d4',
     cursor: 'crosshair',
     isBrush: true,
@@ -579,7 +580,7 @@ export const TOOLS = {
 
   pillowline: {
     name: 'Pillow Line',
-    icon: '☁️',
+    icon: ICONS.pillows,
     color: '#e2e8f0',
     cursor: 'crosshair',
     isBrush: true,
@@ -616,7 +617,7 @@ export const TOOLS = {
 
   spine: {
     name: 'Spine',
-    icon: '🦴',
+    icon: ICONS.spine,
     color: '#a8a29e',
     cursor: 'crosshair',
     isBrush: true,
@@ -698,7 +699,7 @@ export const TOOLS = {
 
   ridge: {
     name: 'Ridge',
-    icon: '🔺',
+    icon: ICONS.ridge,
     color: '#f59e0b',
     cursor: 'crosshair',
     isBrush: true,
@@ -771,7 +772,7 @@ export const TOOLS = {
 
   plateau: {
     name: 'Plateau',
-    icon: '🔲',
+    icon: ICONS.plateau,
     color: '#a3a3a3',
     cursor: 'crosshair',
     isBrush: true,
@@ -806,7 +807,7 @@ export const TOOLS = {
 
   snowmaker: {
     name: 'Snow Maker',
-    icon: '❄️',
+    icon: ICONS.snow,
     color: '#a5f3fc',
     cursor: 'crosshair',
     isBrush: true,
@@ -841,7 +842,7 @@ export const TOOLS = {
 
   grassmaker: {
     name: 'Grass',
-    icon: '🌿',
+    icon: ICONS.grass,
     color: '#2d5a27',
     cursor: 'crosshair',
     isBrush: true,
@@ -875,7 +876,7 @@ export const TOOLS = {
 
   boulders: {
     name: 'Boulders',
-    icon: '🪨',
+    icon: ICONS.boulders,
     color: '#9ca3af',
     cursor: 'crosshair',
     isBrush: false,
@@ -886,7 +887,7 @@ export const TOOLS = {
 
   demolish: {
     name: 'Demolish',
-    icon: '💥',
+    icon: ICONS.demolish,
     color: '#ef4444',
     cursor: 'crosshair',
     isBrush: false,
@@ -897,7 +898,7 @@ export const TOOLS = {
 
   skier: {
     name: 'Skier',
-    icon: '⛷️',
+    icon: ICONS.skier,
     color: '#e63946',
     cursor: 'crosshair',
     isBrush: false,
@@ -908,7 +909,7 @@ export const TOOLS = {
 
   snowmobile: {
     name: 'Snowmobile',
-    icon: '🏍️',
+    icon: ICONS.snowmobile,
     color: '#e63946',
     cursor: 'crosshair',
     isBrush: false,
@@ -919,7 +920,7 @@ export const TOOLS = {
 
   chairlift: {
     name: 'Double Chair',
-    icon: '🪑',
+    icon: ICONS.doubleChair,
     color: '#3b82f6',
     cursor: 'crosshair',
     isBrush: false,
@@ -931,7 +932,7 @@ export const TOOLS = {
 
   quad: {
     name: 'Quad Chair',
-    icon: '🚠',
+    icon: ICONS.quadChair,
     color: '#06b6d4',
     cursor: 'crosshair',
     isBrush: false,
@@ -944,7 +945,7 @@ export const TOOLS = {
 
   gondola: {
     name: 'Gondola',
-    icon: '🚡',
+    icon: ICONS.gondola,
     color: '#10b981',
     cursor: 'crosshair',
     isBrush: false,
@@ -957,7 +958,7 @@ export const TOOLS = {
 
   tram: {
     name: 'Aerial Tram',
-    icon: '🚟',
+    icon: ICONS.tram,
     color: '#f59e0b',
     cursor: 'crosshair',
     isBrush: false,
@@ -970,7 +971,7 @@ export const TOOLS = {
   
   trees: {
     name: 'Trees',
-    icon: '🌲',
+    icon: ICONS.trees,
     color: '#34d399',
     cursor: 'crosshair',
     isBrush: false,  // handled specially in main.js
@@ -981,7 +982,7 @@ export const TOOLS = {
 
   river: {
     name: 'River',
-    icon: '🏞️',
+    icon: ICONS.river,
     color: '#38bdf8',
     cursor: 'crosshair',
     isBrush: false,

@@ -27,6 +27,7 @@ import { SnowGlints } from './engine/SnowGlints.js';
 import { Snowmobiles } from './engine/Snowmobiles.js';
 import { AvalancheSystem } from './engine/AvalancheSystem.js';
 import { TERRAIN_PRESETS } from './engine/TerrainPresets.js';
+import { ICONS } from './ui/icons.js';
 
 // ---- Boot ----
 (async () => {
@@ -673,7 +674,7 @@ function handleInteractStart(e) {
       chairliftStartPoint = brush.intersectionPoint.clone();
       brush.updateCursorColor('#e63946');
       const liftName = tool.name || (tool.isTram ? 'Aerial Tram' : (tool.isGondola ? 'Gondola' : 'Chairlift'));
-      const icon = tool.icon || (tool.isTram ? '🚟' : (tool.isGondola ? '🚡' : '🚡'));
+      const icon = tool.icon || (tool.isTram ? ICONS.tram : (tool.isGondola ? ICONS.gondola : ICONS.doubleChair));
       ui.showChairliftHint(`${icon} ${liftName} base set! Now click the summit station location.`);
     } else {
       const endPoint = brush.intersectionPoint.clone();
@@ -694,7 +695,7 @@ function handleInteractStart(e) {
       // First click — record source (top/upstream)
       riverSourcePoint = brush.intersectionPoint.clone();
       brush.updateCursorColor('#06b6d4'); // cyan = waiting for mouth
-      ui.showRiverHint('🏞️ River source set! Now click the downstream end (mouth).');
+      ui.showRiverHint(`${ICONS.river} River source set! Now click the downstream end (mouth).`);
     } else {
       // Second click — carve the river
       history.push(terrain.snapshot());
@@ -797,7 +798,7 @@ function animate() {
         pointer-events: none; display: none; z-index: 900;
         transition: opacity 0.2s;
       `;
-      el.innerHTML = '🏍️ Press <b>E</b> to mount snowmobile';
+      el.innerHTML = `${ICONS.snowmobile} Press <b>E</b> to mount snowmobile`;
       document.body.appendChild(el);
       window._snowHintEl = el;
     }
