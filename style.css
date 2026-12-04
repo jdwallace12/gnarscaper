@@ -15,15 +15,65 @@
   --sidebar-width: 240px;
   --glass-bg: rgba(248, 250, 252, 0.48);
   --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-shadow: rgba(15, 23, 42, 0.12);
   --control-border: rgba(15, 23, 42, 0.15);
   --control-bg: rgba(255, 255, 255, 0.38);
+  --control-hover-bg: rgba(255, 255, 255, 0.65);
+  --control-hover-border: rgba(15, 23, 42, 0.3);
   --text: #0f172a;
   --text-dim: #334155;
   --accent: #16a34a;
   --accent-glow: rgba(22, 163, 74, 0.25);
   --danger: #dc2626;
+  --category-color: rgba(15, 23, 42, 0.55);
+  --category-line: rgba(15, 23, 42, 0.18);
+  --slider-track: rgba(15, 23, 42, 0.2);
+  --kbd-bg: rgba(255, 255, 255, 0.55);
+  --kbd-border: rgba(15, 23, 42, 0.2);
+  --kbd-shadow: rgba(15, 23, 42, 0.12);
+  --kbd-inset: rgba(255, 255, 255, 0.6);
+  --hud-divider: rgba(15, 23, 42, 0.2);
+  --hud-main-divider: rgba(15, 23, 42, 0.3);
+  --hud-speed-color: #0369a1;
+  --preset-active-bg: rgba(224, 242, 254, 0.75);
+  --ski-btn-bg: rgba(224, 242, 254, 0.65);
+  --ski-btn-hover: rgba(186, 230, 253, 0.85);
+  --ski-btn-border: #0284c7;
+  --ski-btn-hover-border: #0369a1;
+  --view-active-color: #0369a1;
   --radius: 10px;
   --font: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  --glass-bg: rgba(10, 14, 28, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-shadow: rgba(0, 0, 0, 0.35);
+  --control-border: rgba(255, 255, 255, 0.10);
+  --control-bg: rgba(255, 255, 255, 0.05);
+  --control-hover-bg: rgba(255, 255, 255, 0.12);
+  --control-hover-border: rgba(255, 255, 255, 0.25);
+  --text: #e4e8f1;
+  --text-dim: #94a3b8;
+  --accent: #4ade80;
+  --accent-glow: rgba(74, 222, 128, 0.25);
+  --danger: #f87171;
+  --category-color: rgba(255, 255, 255, 0.42);
+  --category-line: rgba(255, 255, 255, 0.12);
+  --slider-track: rgba(255, 255, 255, 0.12);
+  --kbd-bg: rgba(255, 255, 255, 0.08);
+  --kbd-border: rgba(255, 255, 255, 0.16);
+  --kbd-shadow: rgba(0, 0, 0, 0.35);
+  --kbd-inset: rgba(255, 255, 255, 0.10);
+  --hud-divider: rgba(255, 255, 255, 0.16);
+  --hud-main-divider: rgba(255, 255, 255, 0.26);
+  --hud-speed-color: #64b5f6;
+  --preset-active-bg: rgba(56, 189, 248, 0.18);
+  --ski-btn-bg: rgba(15, 23, 42, 0.85);
+  --ski-btn-hover: #1e293b;
+  --ski-btn-border: #38bdf8;
+  --ski-btn-hover-border: #7dd3fc;
+  --view-active-color: #90caf9;
 }
 
 kbd {
@@ -33,12 +83,12 @@ kbd {
   font-size: 0.65rem;
   line-height: 1;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(15, 23, 42, 0.2);
+  background: var(--kbd-bg);
+  border: 1px solid var(--kbd-border);
   border-radius: 4px;
   box-shadow: 
-    0 1px 0 rgba(15, 23, 42, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    0 1px 0 var(--kbd-shadow),
+    inset 0 1px 0 var(--kbd-inset);
   margin: 0 1px;
   vertical-align: middle;
 }
@@ -125,7 +175,7 @@ button, input, select, textarea {
   justify-content: space-between;
   gap: 32px;
   z-index: 100;
-  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 8px 30px var(--glass-shadow);
 
   /* Entrance animation */
   animation: slideDown 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -214,8 +264,8 @@ button, input, select, textarea {
   z-index: 100;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(15, 23, 42, 0.2) transparent;
-  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  scrollbar-color: var(--control-border) transparent;
+  box-shadow: 0 8px 30px var(--glass-shadow);
 
   /* Entrance animation */
   animation: slideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -279,7 +329,7 @@ button, input, select, textarea {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgba(15, 23, 42, 0.55);
+  color: var(--category-color);
   margin-top: 10px;
   margin-bottom: 4px;
   display: flex;
@@ -291,7 +341,7 @@ button, input, select, textarea {
   content: '';
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, rgba(15, 23, 42, 0.18), transparent);
+  background: linear-gradient(90deg, var(--category-line), transparent);
 }
 
 /* ---- Tool Grid ---- */
@@ -335,7 +385,7 @@ button, input, select, textarea {
 
 .tool-btn:hover {
   border-color: var(--tool-color);
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--control-hover-bg);
   transform: translateY(-1px);
 }
 .tool-btn:hover::before {
@@ -389,7 +439,7 @@ input[type="range"] {
   width: 100%;
   height: 6px;
   border-radius: 3px;
-  background: rgba(15, 23, 42, 0.2);
+  background: var(--slider-track);
   outline: none;
   cursor: pointer;
 }
@@ -437,7 +487,7 @@ input[type="range"]::-moz-range-thumb {
 }
 .history-btn:hover:not(.disabled) {
   border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--control-hover-bg);
 }
 .history-btn.disabled {
   opacity: 0.35;
@@ -473,8 +523,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .terrain-preset-btn:hover {
-  border-color: #0284c7;
-  background: rgba(255, 255, 255, 0.65);
+  border-color: var(--ski-btn-border);
+  background: var(--control-hover-bg);
   transform: translateY(-1px);
 }
 
@@ -483,8 +533,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .terrain-preset-btn.active {
-  border-color: #0284c7;
-  background: rgba(224, 242, 254, 0.75);
+  border-color: var(--ski-btn-border);
+  background: var(--preset-active-bg);
   box-shadow: 0 0 10px -2px rgba(2, 132, 199, 0.4);
 }
 
@@ -540,8 +590,8 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.02em;
 }
 .reset-btn:hover {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(15, 23, 42, 0.3);
+  background: var(--control-hover-bg);
+  border-color: var(--control-hover-border);
   transform: translateY(-1px);
 }
 .reset-btn:active {
@@ -550,9 +600,9 @@ input[type="range"]::-moz-range-thumb {
 
 /* ---- Ski Mode Button ---- */
 .ski-mode-btn {
-  background: rgba(224, 242, 254, 0.65);
+  background: var(--ski-btn-bg);
   color: var(--text);
-  border: 1.5px solid #0284c7;
+  border: 1.5px solid var(--ski-btn-border);
   padding: 0 16px;
   height: 38px;
   border-radius: 10px;
@@ -572,8 +622,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .ski-mode-btn:hover {
-  background: rgba(186, 230, 253, 0.85);
-  border-color: #0369a1;
+  background: var(--ski-btn-hover);
+  border-color: var(--ski-btn-hover-border);
   box-shadow: 0 0 18px rgba(2, 132, 199, 0.25);
   transform: translateY(-1px) scale(1.02);
 }
@@ -609,7 +659,7 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid var(--glass-border);
   border-radius: 20px;
   padding: 8px 22px;
-  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 30px var(--glass-shadow);
 }
 
 .skier-hud-stat {
@@ -621,12 +671,12 @@ input[type="range"]::-moz-range-thumb {
 .skier-hud-divider {
   width: 1px;
   height: 22px;
-  background: rgba(15, 23, 42, 0.2);
+  background: var(--hud-divider);
 }
 
 .skier-hud-main-divider {
   height: 28px;
-  background: rgba(15, 23, 42, 0.3);
+  background: var(--hud-main-divider);
   margin: 0 4px;
 }
 
@@ -641,7 +691,7 @@ input[type="range"]::-moz-range-thumb {
 .skier-hud-value {
   font-size: 2.0rem;
   font-weight: 800;
-  color: #0369a1;
+  color: var(--hud-speed-color);
   letter-spacing: -0.02em;
   min-width: 44px;
   text-align: center;
@@ -685,15 +735,15 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .skier-view-toggle-btn:hover {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(2, 132, 199, 0.6);
+  background: var(--control-hover-bg);
+  border-color: var(--ski-btn-border);
   box-shadow: 0 0 10px rgba(2, 132, 199, 0.2);
 }
 
 .skier-view-toggle-btn.first-person {
-  background: rgba(224, 242, 254, 0.75);
-  border-color: #0284c7;
-  color: #0369a1;
+  background: var(--preset-active-bg);
+  border-color: var(--ski-btn-border);
+  color: var(--view-active-color);
   box-shadow: 0 0 12px rgba(2, 132, 199, 0.25);
 }
 
@@ -718,8 +768,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .skier-cam-preset-btn:hover {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(2, 132, 199, 0.6);
+  background: var(--control-hover-bg);
+  border-color: var(--ski-btn-border);
   box-shadow: 0 0 10px rgba(2, 132, 199, 0.2);
 }
 
@@ -973,6 +1023,12 @@ input[type="range"]::-moz-range-thumb {
     min-width: 80px; /* Ensure buttons don't get too small */
   }
 
+  .theme-toggle-btn {
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    padding: 0 10px !important;
+  }
+
   .history-row {
     flex-wrap: wrap;
     gap: 6px;
@@ -1179,8 +1235,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .sidebar-tip-btn:hover {
-  background: rgba(255, 255, 255, 0.65);
-  border-color: rgba(15, 23, 42, 0.3);
+  background: var(--control-hover-bg);
+  border-color: var(--control-hover-border);
   transform: translateY(-1px);
 }
 

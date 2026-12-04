@@ -8,8 +8,33 @@ export class UI {
     this.activeToolKey = 'raise';
     this.presetKeys = ['golden', 'noon', 'sunset', 'night'];
     this.currentPresetIdx = 0;
+    this.theme = localStorage.getItem('gnarscaper-theme') === 'dark' ? 'dark' : 'light';
+    this._applyTheme(this.theme);
     this._build();
     this._bindKeys();
+  }
+
+  _applyTheme(theme) {
+    this.theme = theme === 'dark' ? 'dark' : 'light';
+    if (this.theme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    try {
+      localStorage.setItem('gnarscaper-theme', this.theme);
+    } catch (_) {}
+    if (this.themeBtn) {
+      const isDark = this.theme === 'dark';
+      this.themeBtn.innerHTML = isDark
+        ? `<span style="display:inline-flex; line-height:1">${ICONS.noon}</span> Light`
+        : `<span style="display:inline-flex; line-height:1">${ICONS.night}</span> Dark`;
+      this.themeBtn.title = isDark ? 'Switch to Light UI' : 'Switch to Dark UI';
+    }
+  }
+
+  toggleTheme() {
+    this._applyTheme(this.theme === 'dark' ? 'light' : 'dark');
   }
 
   _buildMobileDPad(parent) {
@@ -213,6 +238,30 @@ export class UI {
       e.stopPropagation();
       if (this.callbacks.onResetCamera) this.callbacks.onResetCamera();
     });
+    // UI Light / Dark Mode Toggle Button
+    this.themeBtn = document.createElement('button');
+    this.themeBtn.className = 'history-btn theme-toggle-btn';
+    this.themeBtn.style.padding = '0 12px';
+    this.themeBtn.style.height = '38px';
+    this.themeBtn.style.borderRadius = '10px';
+    this.themeBtn.style.fontWeight = '700';
+    this.themeBtn.style.fontSize = '0.75rem';
+    this.themeBtn.style.cursor = 'pointer';
+    this.themeBtn.style.display = 'flex';
+    this.themeBtn.style.alignItems = 'center';
+    this.themeBtn.style.justifyContent = 'center';
+    this.themeBtn.style.lineHeight = '1';
+    this.themeBtn.style.gap = '6px';
+    this.themeBtn.style.pointerEvents = 'auto';
+    this.themeBtn.style.whiteSpace = 'nowrap';
+    this.themeBtn.style.flex = '0 0 auto';
+    this.themeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleTheme();
+    });
+    this._applyTheme(this.theme);
+
+    topbarActions.appendChild(this.themeBtn);
     topbarActions.appendChild(resetCamBtn);
     topbarActions.appendChild(skiBtn);
 
