@@ -24,12 +24,14 @@ export class UI {
     try {
       localStorage.setItem('gnarscaper-theme', this.theme);
     } catch (_) {}
-    if (this.themeBtn) {
+    if (this.themeSwitch) {
       const isDark = this.theme === 'dark';
-      this.themeBtn.innerHTML = isDark
-        ? `<span style="display:inline-flex; line-height:1">${ICONS.noon}</span> Light`
-        : `<span style="display:inline-flex; line-height:1">${ICONS.night}</span> Dark`;
-      this.themeBtn.title = isDark ? 'Switch to Light UI' : 'Switch to Dark UI';
+      this.themeSwitch.setAttribute('aria-checked', String(isDark));
+      this.themeSwitch.classList.toggle('is-dark', isDark);
+      this.themeSwitch.title = isDark ? 'Switch to Light UI' : 'Switch to Dark UI';
+    }
+    if (this.themeSwitchRow) {
+      this.themeSwitchRow.classList.toggle('is-dark', this.theme === 'dark');
     }
   }
 
@@ -238,30 +240,6 @@ export class UI {
       e.stopPropagation();
       if (this.callbacks.onResetCamera) this.callbacks.onResetCamera();
     });
-    // UI Light / Dark Mode Toggle Button
-    this.themeBtn = document.createElement('button');
-    this.themeBtn.className = 'history-btn theme-toggle-btn';
-    this.themeBtn.style.padding = '0 12px';
-    this.themeBtn.style.height = '38px';
-    this.themeBtn.style.borderRadius = '10px';
-    this.themeBtn.style.fontWeight = '700';
-    this.themeBtn.style.fontSize = '0.75rem';
-    this.themeBtn.style.cursor = 'pointer';
-    this.themeBtn.style.display = 'flex';
-    this.themeBtn.style.alignItems = 'center';
-    this.themeBtn.style.justifyContent = 'center';
-    this.themeBtn.style.lineHeight = '1';
-    this.themeBtn.style.gap = '6px';
-    this.themeBtn.style.pointerEvents = 'auto';
-    this.themeBtn.style.whiteSpace = 'nowrap';
-    this.themeBtn.style.flex = '0 0 auto';
-    this.themeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.toggleTheme();
-    });
-    this._applyTheme(this.theme);
-
-    topbarActions.appendChild(this.themeBtn);
     topbarActions.appendChild(resetCamBtn);
     topbarActions.appendChild(skiBtn);
 
@@ -275,6 +253,26 @@ export class UI {
     //   this.openTipModal();
     // });
     // topbarActions.appendChild(tipBtn);
+
+    // UI Light / Dark Mode Toggle Switch (very top of sidebar)
+    const themeRow = document.createElement('div');
+    themeRow.className = 'theme-switch-row';
+    themeRow.title = 'Toggle Light / Dark UI';
+    themeRow.innerHTML = `
+      <span class="theme-switch-label theme-switch-label-light">${ICONS.noon} Light</span>
+      <button type="button" role="switch" class="theme-switch" aria-checked="false" aria-label="Toggle Light and Dark UI">
+        <span class="theme-switch-thumb"></span>
+      </button>
+      <span class="theme-switch-label theme-switch-label-dark">${ICONS.night} Dark</span>
+    `;
+    this.themeSwitchRow = themeRow;
+    this.themeSwitch = themeRow.querySelector('.theme-switch');
+    themeRow.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleTheme();
+    });
+    this._applyTheme(this.theme);
+    sidebar.appendChild(themeRow);
 
     // Title
     const title = document.createElement('div');
@@ -400,7 +398,7 @@ export class UI {
 
       if (window.innerWidth <= 768) {
         if (brushSettings.parentElement !== sidebar) {
-          sidebar.insertBefore(brushSettings, sidebar.firstChild);
+          sidebar.insertBefore(brushSettings, themeRow.nextSibling);
         }
       } else {
         if (brushSettings.parentElement !== topbar) {

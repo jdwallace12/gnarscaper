@@ -282,6 +282,83 @@ button, input, select, textarea {
   }
 }
 
+/* ---- Theme Toggle Switch Row ---- */
+.theme-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.theme-switch-row:hover {
+  background: var(--control-hover-bg);
+  border-color: var(--control-hover-border);
+}
+
+.theme-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: color 0.18s ease;
+}
+
+.theme-switch-row:not(.is-dark) .theme-switch-label-light,
+.theme-switch-row.is-dark .theme-switch-label-dark {
+  color: var(--text);
+}
+
+.theme-switch {
+  position: relative;
+  width: 46px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.22);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.22);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.theme-switch.is-dark {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: rgba(125, 211, 252, 0.7);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.theme-switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+  transform: translate(0, -50%);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+}
+
+.theme-switch.is-dark .theme-switch-thumb {
+  background: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  transform: translate(22px, -50%);
+}
+
 /* ---- Title ---- */
 .sidebar-title {
   font-size: 1.25rem;
@@ -1023,10 +1100,8 @@ input[type="range"]::-moz-range-thumb {
     min-width: 80px; /* Ensure buttons don't get too small */
   }
 
-  .theme-toggle-btn {
-    flex: 0 0 auto !important;
-    min-width: 0 !important;
-    padding: 0 10px !important;
+  .theme-switch-row {
+    margin-bottom: 6px;
   }
 
   .history-row {
