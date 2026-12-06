@@ -43,7 +43,7 @@ export const TERRAIN_PRESETS = [
     name: "Steep & Deep",
     icon: ICONS.steepDeep,
     description:
-      "Towering 8,000ft peaks, extreme vertical chutes & powder bowls",
+      "Towering 10,000ft wide-open alpine powder face with consistent steep pitch",
     seaLevel: 0,
     snowPack: 98,
     baseElevation: 0,

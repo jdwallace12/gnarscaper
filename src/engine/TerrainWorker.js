@@ -505,52 +505,75 @@ function _generateRollingHills(seed = Math.random() * 1000) {
   }
 }
 
-// Preset: Steep & Deep (massive 8,000ft alpine relief, sustained vertical fall line, powder bowls & chutes)
+// Consistent C1 constant-pitch curve from 0 (valley floor) to 1 (summit ridge)
+// with a smooth curved runout fillet at the bottom and zero flat mid-mountain shelves.
+function _smoothConstantPitch(t, fillet = 0.12) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const raw = t < fillet ? (t * t) / (2.0 * fillet) : (t - fillet * 0.5);
+  return raw / (1.0 - fillet * 0.5);
+}
+
+// Preset: Steep & Deep (massive 10,000ft wide-open alpine powder field with consistent sustained pitch)
 function _generateSteepDeep(seed = Math.random() * 1000) {
   const res = resolution;
   const sX = seed * 0.92;
   const sZ = seed * 1.33;
-  const isDiagonalA = (seed % 2) > 1.0;
+  const diagSign = (seed % 2) > 1.0 ? 1.0 : -1.0;
 
   for (let z = 0; z < res; z++) {
     for (let x = 0; x < res; x++) {
       const nx = x / res;
       const nz = z / res;
 
-      // Domain warping for natural organic mountain topography
-      const wX = fbm((nx + seed) * 2.8, (nz + seed) * 2.8, 3, 2.0, 0.45) * 0.14;
-      const wZ = fbm((nx + seed + 60) * 2.8, (nz + seed + 60) * 2.8, 3, 2.0, 0.45) * 0.14;
+      // Mild domain warp for organic sweeping alpine contours
+      const wX = fbm((nx + seed) * 2.0, (nz + seed) * 2.0, 3, 2.0, 0.44) * 0.04;
+      const wZ = fbm((nx + seed + 60) * 2.0, (nz + seed + 60) * 2.0, 3, 2.0, 0.44) * 0.04;
       const wnx = nx + wX;
       const wnz = nz + wZ;
 
-      // Consistent sustained fall line down the entire face (0 at valley, 1 at summit ridge)
-      let fallLine = isDiagonalA ? (1.0 - (wnx * 0.55 + wnz * 0.55)) : (1.0 - ((1 - wnx) * 0.55 + wnz * 0.55));
-      fallLine = Math.max(0, Math.min(1, fallLine));
+      // Summit ridge crest near the back (topZ) sloping cleanly down to the valley apron (botZ)
+      const crestMeander = fbm((nx + sX) * 1.8, 1.3, 2, 2.0, 0.42) * 0.035;
+      const diagSkew = diagSign * (nx - 0.5) * 0.06;
+      const topZ = 0.075 + crestMeander + diagSkew;
+      const botZ = 0.88 + diagSkew * 0.5;
 
-      // Massive vertical drop from peak to valley floor (~620 units = 6,200 ft vertical relief)
-      const verticalDrop = Math.pow(fallLine, 1.3) * 625.0;
+      // Monotonic fall-line progress: 1.0 at summit crest, 0.0 at bottom runout
+      let fallLine;
+      if (nz >= topZ) {
+        fallLine = Math.max(0, Math.min(1, (botZ - nz) / (botZ - topZ)));
+      } else {
+        // Steep back face behind summit ridge
+        fallLine = Math.max(0, Math.min(1, Math.pow(Math.max(0, nz / topZ), 0.72)));
+      }
 
-      // Towering sculpted horn peaks and headwalls (up to ~165 units)
-      const hornNoise = ridgedNoise((wnx + sX) * 3.2, (wnz + sZ) * 3.2, 4, 2.1, 0.51);
-      const horns = Math.pow(hornNoise, 1.3) * 165.0 * (0.2 + fallLine * 0.8);
+      // Consistent sustained pitch curve from 10,000ft summit down into smooth valley runout fillet
+      const pitchCurve = _smoothConstantPitch(fallLine, 0.14);
+      const baseSlopeH = 34.0 + pitchCurve * 946.0;
 
-      // Sweeping carved powder chutes & couloirs
-      const chutes = ridgedNoise((wnx + sX) * 4.5, (wnz + sZ) * 4.5, 4, 2.1, 0.47) * 58.0 * (0.3 + fallLine * 0.7);
+      // Broad, gentle open-face glacial swells & soft powder rollers (never deep enough to trap a skier)
+      const slopeWeight = 0.15 + 0.85 * Math.pow(fallLine, 0.8);
+      const broadSwell = fbm((wnx + sX) * 1.6, (wnz + sZ) * 1.6, 3, 2.0, 0.42) * 24.0 * slopeWeight;
+      const powderRollers = fbm((wnx + sX + 19) * 3.8, (wnz + sZ + 19) * 3.8, 3, 2.0, 0.40) * 9.0 * slopeWeight;
 
-      // Smooth rolling powder bowls, pillows & benches
-      const pillows = fbm((wnx + sX) * 6.0, (wnz + sZ) * 6.0, 3, 2.0, 0.43) * 38.0 * (0.3 + fallLine * 0.7);
+      // Subtle summit horn crowns right along the high skyline ridge (~10,000ft peak)
+      const summitMask = Math.pow(Math.max(0, (fallLine - 0.75) / 0.25), 1.4);
+      const summitSwell = Math.max(0, fbm((wnx + sX) * 3.0, 2.4, 2, 2.0, 0.45) + 0.4) * 22.0 * summitMask;
 
-      // Crisp terrain rollers
-      const microRollers = fbm((wnx + sX) * 10.5, (wnz + sZ) * 10.5, 2, 2.0, 0.38) * 8.5 * (0.2 + fallLine * 0.8);
+      const totalH = baseSlopeH + broadSwell + powderRollers + summitSwell;
 
-      const totalH = 8.0 + verticalDrop + horns + chutes + pillows + microRollers;
-
-      // Edge falloff to keep edges clean without clipping the summit
-      const edge = Math.min(1 - Math.pow(2 * nx - 1, 8), 1 - Math.pow(2 * nz - 1, 8));
-      heightmap[z * res + x] = Math.max(0, totalH * edge);
+      // Keep side/back borders cleanly sealed without carving artificial cliffs near edges
+      const sideEdge = Math.min(1 - Math.pow(2 * nx - 1, 16), 1 - Math.pow(2 * nz - 1, 16));
+      heightmap[z * res + x] = Math.max(0, totalH * (0.35 + 0.65 * sideEdge));
     }
   }
-  _smoothHeightmap(1, 0.35);
+  _smoothHeightmap(2, 0.35);
+
+  // Blanket the entire wide-open face and valley floor in deep uninterrupted powder snow
+  for (let i = 0; i < res * res; i++) {
+    const h = heightmap[i];
+    snowmap[i] = Math.min(1.0, Math.max(0, (h - 10.0) / 10.0));
+  }
 }
 
 function _generatePresetTerrain(preset, seed = Math.random() * 1000) {

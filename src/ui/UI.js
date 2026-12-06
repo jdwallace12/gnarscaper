@@ -259,7 +259,13 @@ export class UI {
     // });
     // topbarActions.appendChild(tipBtn);
 
-    // UI Light / Dark Mode Toggle Switch (very top of sidebar)
+    // Title / Logo (very top of sidebar)
+    const title = document.createElement('div');
+    title.className = 'sidebar-title';
+    title.innerHTML = `<span class="logo-icon">${ICONS.logo}</span> GnarScaper`;
+    sidebar.appendChild(title);
+
+    // UI Light / Dark Mode Toggle Switch
     const themeRow = document.createElement('div');
     themeRow.className = 'theme-switch-row';
     themeRow.title = 'Toggle Light / Dark UI';
@@ -278,18 +284,6 @@ export class UI {
     });
     this._applyTheme(this.theme);
     sidebar.appendChild(themeRow);
-
-    // Title
-    const title = document.createElement('div');
-    title.className = 'sidebar-title';
-    title.innerHTML = `<span class="logo-icon">${ICONS.logo}</span> GnarScaper`;
-    sidebar.appendChild(title);
-
-    // Subtitle
-    const sub = document.createElement('div');
-    sub.className = 'sidebar-subtitle';
-    sub.textContent = 'Create and Ski your own gnarscapes';
-    sidebar.appendChild(sub);
 
     // Divider
     sidebar.appendChild(this._divider());

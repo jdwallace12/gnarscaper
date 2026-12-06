@@ -41,7 +41,7 @@ export class SceneManager {
     this.setTimeOfDay(17.5);
 
     // Camera
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 3000);
+    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 6000);
     this.camera.position.set(90, 120, 180);
     this.camera.lookAt(0, 0, 0);
 
@@ -51,7 +51,7 @@ export class SceneManager {
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
     this.controls.minDistance = 20;
-    this.controls.maxDistance = 1000;
+    this.controls.maxDistance = 2400;
     this.controls.zoomSpeed = 2.5;
     this.controls.panSpeed = 2.0;
     this.controls.screenSpacePanning = false;
@@ -260,12 +260,12 @@ export class SceneManager {
     const sunAngle = Math.PI * THREE.MathUtils.clamp(dayProgress, 0, 1);
     
     // Sun position calculations (orbiting east to west)
-    const distance = 250;
+    const distance = 1100;
     const sunY = Math.sin(sunAngle) * distance;
     const sunX = Math.cos(sunAngle) * distance;
-    const sunZ = Math.sin(sunAngle * 0.7) * 90 + 40;
+    const sunZ = Math.sin(sunAngle * 0.7) * 320 + 140;
 
-    this.sunOffset = new THREE.Vector3(sunX, Math.max(15, sunY), sunZ);
+    this.sunOffset = new THREE.Vector3(sunX, Math.max(80, sunY), sunZ);
     this.sun.position.copy(this.sunOffset);
     this.sun.target.position.set(0, 0, 0);
     this.sun.target.updateMatrixWorld();
@@ -283,7 +283,7 @@ export class SceneManager {
       hemiSkyColor = new THREE.Color(0x7fb8e6);
       hemiGroundColor = new THREE.Color(0x3a4835);
       fogColor = skyHorizonColor.clone();
-      fogDensity = 0.0018;
+      fogDensity = 0.0011;
       exposure = 1.15;
     } else if (this.timeOfDay < 16.5) {
       // High Alpine Noon
@@ -295,7 +295,7 @@ export class SceneManager {
       hemiSkyColor = new THREE.Color(0x60a5fa);
       hemiGroundColor = new THREE.Color(0x2d3a2e);
       fogColor = new THREE.Color(0x3a6b8c);
-      fogDensity = 0.0012;
+      fogDensity = 0.00075;
       exposure = 1.2;
     } else if (this.timeOfDay < 18.5) {
       // Golden Hour (Low warm dramatic golden sun, rich sky horizon, bright snow fill)
@@ -307,7 +307,7 @@ export class SceneManager {
       hemiSkyColor = new THREE.Color(0x70a8fa);
       hemiGroundColor = new THREE.Color(0xc0d8f0); // Bright snow-reflective fill keeping white snow brilliant
       fogColor = skyHorizonColor.clone();
-      fogDensity = 0.0012;
+      fogDensity = 0.0008;
       exposure = 1.3;
     } else if (this.timeOfDay < 20.5) {
       // Alpenglow / Sunset Dusk
@@ -319,7 +319,7 @@ export class SceneManager {
       hemiSkyColor = new THREE.Color(0x818cf8);
       hemiGroundColor = new THREE.Color(0x1e1b2e);
       fogColor = skyHorizonColor.clone();
-      fogDensity = 0.0019;
+      fogDensity = 0.0011;
       exposure = 1.1;
     } else {
       // Night / Starlight Moonlight
@@ -330,7 +330,7 @@ export class SceneManager {
       hemiSkyColor = new THREE.Color(0x2a3d66);
       hemiGroundColor = new THREE.Color(0x0a0f1d);
       fogColor = skyHorizonColor.clone();
-      fogDensity = 0.0022;
+      fogDensity = 0.0013;
       exposure = 0.95;
     }
 
@@ -382,7 +382,7 @@ export class SceneManager {
   }
 
   _buildSky() {
-    const skyGeo = new THREE.SphereGeometry(800, 32, 32);
+    const skyGeo = new THREE.SphereGeometry(2600, 32, 32);
     const pos = skyGeo.attributes.position;
     const skyColors = new Float32Array(pos.count * 3);
     skyGeo.setAttribute('color', new THREE.BufferAttribute(skyColors, 3));
@@ -407,7 +407,7 @@ export class SceneManager {
 
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
-      const t = THREE.MathUtils.clamp((y + 400) / 1000, 0, 1);
+      const t = THREE.MathUtils.clamp((y + 600) / 2200, 0, 1);
       const c = new THREE.Color().lerpColors(hCol, tCol, Math.pow(t, 0.7));
       colors.setXYZ(i, c.r, c.g, c.b);
     }
@@ -427,7 +427,7 @@ export class SceneManager {
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 900;
+    sun.shadow.camera.far = 2600;
     sun.shadow.camera.left = -240;
     sun.shadow.camera.right = 240;
     sun.shadow.camera.top = 240;

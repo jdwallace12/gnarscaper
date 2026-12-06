@@ -379,16 +379,10 @@ button, input, select, textarea {
   align-items: center;
   gap: 8px;
   color: var(--text);
+  margin-bottom: 4px;
 }
 .logo-icon {
   font-size: 1.4rem;
-}
-.sidebar-subtitle {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--text-dim);
-  margin-bottom: 4px;
 }
 
 /* ---- Divider ---- */
@@ -1214,7 +1208,6 @@ input[type="checkbox"]:checked::after {
   }
 
   .sidebar-title { display: none; }
-  .sidebar-subtitle { display: none; }
   
   .tool-grid {
     grid-template-columns: repeat(4, 1fr);
