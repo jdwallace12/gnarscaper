@@ -27,7 +27,12 @@
   --danger: #dc2626;
   --category-color: rgba(15, 23, 42, 0.55);
   --category-line: rgba(15, 23, 42, 0.18);
-  --slider-track: rgba(15, 23, 42, 0.2);
+  --slider-track: rgba(255, 255, 255, 0.36);
+  --slider-track-fill: rgba(22, 163, 74, 0.34);
+  --slider-border: rgba(15, 23, 42, 0.22);
+  --slider-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.16), 0 1px 0 rgba(255, 255, 255, 0.65);
+  --slider-thumb-bg: rgba(255, 255, 255, 0.92);
+  --checkbox-checked-bg: rgba(22, 163, 74, 0.72);
   --kbd-bg: rgba(255, 255, 255, 0.55);
   --kbd-border: rgba(15, 23, 42, 0.2);
   --kbd-shadow: rgba(15, 23, 42, 0.12);
@@ -60,7 +65,12 @@
   --danger: #f87171;
   --category-color: rgba(255, 255, 255, 0.42);
   --category-line: rgba(255, 255, 255, 0.12);
-  --slider-track: rgba(255, 255, 255, 0.12);
+  --slider-track: rgba(255, 255, 255, 0.10);
+  --slider-track-fill: rgba(74, 222, 128, 0.30);
+  --slider-border: rgba(255, 255, 255, 0.22);
+  --slider-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(255, 255, 255, 0.10);
+  --slider-thumb-bg: rgba(248, 250, 252, 0.92);
+  --checkbox-checked-bg: rgba(74, 222, 128, 0.48);
   --kbd-bg: rgba(255, 255, 255, 0.08);
   --kbd-border: rgba(255, 255, 255, 0.16);
   --kbd-shadow: rgba(0, 0, 0, 0.35);
@@ -186,14 +196,14 @@ button, input, select, textarea {
   flex-direction: row;
   align-items: center;
   flex: 1; /* Fill available space */
-  margin-right: 32px;
+  margin-right: 16px;
 }
 
 #brush-sliders-container {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 32px;
+  gap: 18px;
   flex: 1;
   justify-content: flex-start;
 }
@@ -223,9 +233,9 @@ button, input, select, textarea {
 #topbar .slider-group {
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex: 1; /* Stretch to fill space */
-  min-width: 120px;
+  min-width: 150px;
   margin-bottom: 0;
 }
 
@@ -242,7 +252,8 @@ button, input, select, textarea {
 
 #topbar .slider-group input[type="range"] {
   flex: 1; /* Slider track fills the rest of the group */
-  height: 4px;
+  min-width: 90px;
+  height: 12px;
 }
 
 /* ---- Sidebar ---- */
@@ -501,6 +512,7 @@ button, input, select, textarea {
 .slider-group label {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 0.75rem;
   color: var(--text-dim);
 }
@@ -514,33 +526,109 @@ input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--slider-track);
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--slider-border);
+  background: linear-gradient(
+    90deg,
+    var(--slider-track-fill) 0%,
+    var(--slider-track-fill) var(--slider-pct, 0%),
+    var(--slider-track) var(--slider-pct, 0%),
+    var(--slider-track) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--slider-shadow);
   outline: none;
   cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="range"]:hover {
+  border-color: var(--control-hover-border);
 }
 
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-glow);
+  background: var(--slider-thumb-bg);
+  border: 2px solid var(--accent);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    0 0 10px var(--accent-glow),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85);
   cursor: grab;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
+  transform: scale(1.16);
 }
 input[type="range"]::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--accent);
-  border: none;
+  background: var(--slider-thumb-bg);
+  border: 2px solid var(--accent);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.24),
+    0 0 10px var(--accent-glow);
   cursor: grab;
+}
+
+/* ---- Glass Checkboxes ---- */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--slider-border);
+  background: var(--slider-track);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--slider-shadow);
+  cursor: pointer;
+  outline: none;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+input[type="checkbox"]:hover {
+  border-color: var(--control-hover-border);
+}
+
+input[type="checkbox"]:active {
+  transform: scale(0.94);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--checkbox-checked-bg);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 10px var(--accent-glow),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  width: 5px;
+  height: 10px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg) scale(0.5);
+  opacity: 0;
+  transition: opacity 0.15s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+input[type="checkbox"]:checked::after {
+  opacity: 1;
+  transform: rotate(42deg) scale(1);
 }
 
 /* ---- History Buttons ---- */

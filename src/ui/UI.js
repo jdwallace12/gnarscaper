@@ -142,6 +142,7 @@ export class UI {
 
   setSeaLevelSlider(val) {
     this.seaLevelSlider.value = val;
+    this.seaLevelSlider._syncFill?.();
     if (this.seaLevelSlider.valSpan) {
       this.seaLevelSlider.valSpan.textContent = Number.isInteger(val) ? val : parseFloat(val).toFixed(2);
     }
@@ -149,6 +150,7 @@ export class UI {
 
   setBaseElevationSlider(val) {
     this.baseElevationSlider.value = val;
+    this.baseElevationSlider._syncFill?.();
     if (this.baseElevationSlider.valSpan) {
       this.baseElevationSlider.valSpan.textContent = Number.isInteger(val) ? val : parseFloat(val).toFixed(2);
     }
@@ -156,6 +158,7 @@ export class UI {
 
   setSnowPackSlider(val) {
     this.snowPackSlider.value = val;
+    this.snowPackSlider._syncFill?.();
     if (this.snowPackSlider.valSpan) {
       this.snowPackSlider.valSpan.textContent = Number.isInteger(val) ? val : parseFloat(val).toFixed(2);
     }
@@ -164,6 +167,7 @@ export class UI {
   setTimeOfDaySlider(val) {
     if (this.timeOfDaySlider) {
       this.timeOfDaySlider.value = val;
+      this.timeOfDaySlider._syncFill?.();
       if (this.timeOfDaySlider.valSpan) {
         this.timeOfDaySlider.valSpan.textContent = Number.isInteger(val) ? val : parseFloat(val).toFixed(1);
       }
@@ -173,6 +177,7 @@ export class UI {
   setSmoothnessSlider(val) {
     if (this.smoothnessSlider) {
       this.smoothnessSlider.value = val;
+      this.smoothnessSlider._syncFill?.();
       this._lastSmoothVal = val;
       if (this.smoothnessSlider.valSpan) {
         this.smoothnessSlider.valSpan.textContent = Number.isInteger(val) ? val : parseFloat(val).toFixed(0);
@@ -959,9 +964,22 @@ export class UI {
     input.max = max;
     input.step = step;
     input.value = initial;
+
+    const syncFill = () => {
+      const minVal = parseFloat(input.min);
+      const maxVal = parseFloat(input.max);
+      const curVal = parseFloat(input.value);
+      const span = maxVal - minVal;
+      const pct = span > 0 ? Math.max(0, Math.min(100, ((curVal - minVal) / span) * 100)) : 0;
+      input.style.setProperty('--slider-pct', `${pct}%`);
+    };
+    input._syncFill = syncFill;
+    syncFill();
+
     input.addEventListener('input', () => {
       const v = parseFloat(input.value);
       valSpan.textContent = Number.isInteger(v) ? v : v.toFixed(2);
+      syncFill();
       onChange(v);
     });
 

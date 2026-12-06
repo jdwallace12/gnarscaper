@@ -379,8 +379,7 @@ function doReset() {
   // Reset sea level to 1 and sync UI
   seaLevel = 1;
   if (ui.seaLevelSlider) {
-    ui.seaLevelSlider.value = 1;
-    ui.seaLevelSlider.nextElementSibling.innerText = '1';
+    ui.setSeaLevelSlider(1);
   }
 
   // Reset snow pack to 80 and sync UI
