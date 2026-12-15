@@ -154,6 +154,20 @@ export class PlayerSkier {
     this._climbWeight = 0.0;
     this._lastClimbStep = 0;
 
+    // Steering & visual smoothing state
+    this.angularVelocity = 0;
+    this._steerInput = 0;
+    this._lastAngularVel = 0;
+    this._currentLean = 0;
+    this._currentEdgeRoll = 0;
+    this._tuckWeight = 0;
+    this._brakeWeight = 0;
+    this._kneeCompression = 0;
+    this._currentSink = 0;
+    this._smoothLift = 0;
+    this._sinking = false;
+    this._sinkTimer = 0;
+
     this._torso = null;
     this._head = null;
     this._helmet = null;
@@ -174,6 +188,17 @@ export class PlayerSkier {
 
   /** Spawn the player skier at world position (wx, wz) facing downhill */
   spawn(wx, wz) {
+    if (this.mesh) {
+      this.group.remove(this.mesh);
+      this.mesh.traverse(c => { if (c.geometry) c.geometry.dispose(); });
+      this.mesh = null;
+    }
+    if (this._parachute) {
+      this.group.remove(this._parachute);
+      this._parachute.traverse(c => { if (c.geometry) c.geometry.dispose(); });
+      this._parachute = null;
+    }
+
     this.wx = wx;
     this.wz = wz;
     this.vx = 0;
@@ -182,9 +207,38 @@ export class PlayerSkier {
     this.active = true;
     this._trailPoints = [];
     this.angularVelocity = 0;
+    this._steerInput = 0;
+    this._lastAngularVel = 0;
+    this._currentLean = 0;
+    this._currentEdgeRoll = 0;
+    this._tuckWeight = 0;
+    this._brakeWeight = 0;
+    this._kneeCompression = 0;
+    this._currentSink = 0;
+    this._smoothLift = 0;
+    this._climbWeight = 0.0;
+    this.isClimbing = false;
+    this.climbPhase = 0;
+    this._lastClimbStep = 0;
+    this._onWater = false;
+    this._sinking = false;
+    this._sinkTimer = 0;
+    this.paragliding = false;
+    this.cameraPitch = 0;
+    this.airSpinYaw = 0;
+    this.airSpinPitch = 0;
+    this.airGrabName = null;
+    this.airGrabTime = 0;
+    this.airTime = 0;
+    this.state = 'skiing';
+    this.chair = null;
+    this.targetLine = null;
+    this.targetStation = null;
+    this._waitingTime = 0;
 
     // Initialize smooth height at exact terrain height
-    const h = this.terrain.getInterpolatedHeight(wx, wz);
+    const rawH = this.terrain.getInterpolatedHeight(wx, wz);
+    const h = isFinite(rawH) ? rawH : 0;
     this.y = h;
     this.vy = 0;
     this.grounded = true;
@@ -214,7 +268,9 @@ export class PlayerSkier {
     const hD = this.terrain.getHeight(gx, Math.min(res - 1, gz + sampleR));
     const gradX = (hR - hL) / (2 * sampleR * cellSize);
     const gradZ = (hD - hU) / (2 * sampleR * cellSize);
-    this.heading = Math.atan2(-gradX, -gradZ); // face downhill
+    const rawHeading = Math.atan2(-gradX, -gradZ); // face downhill
+    this.heading = isFinite(rawHeading) ? rawHeading : 0;
+    this.mesh.rotation.y = this.heading;
 
     // Reset touchdown anchors so a new run doesn't connect a line to previous run's end position
     this._lastLeftPoint = null;
@@ -323,11 +379,23 @@ export class PlayerSkier {
     this.targetStation = null;
     this._waitingTime = 0;
 
-    // Reset climbing state
+    // Reset climbing and smoothing state
     this.isClimbing = false;
     this.climbPhase = 0;
     this._climbWeight = 0.0;
     this._lastClimbStep = 0;
+    this.angularVelocity = 0;
+    this._steerInput = 0;
+    this._lastAngularVel = 0;
+    this._currentLean = 0;
+    this._currentEdgeRoll = 0;
+    this._tuckWeight = 0;
+    this._brakeWeight = 0;
+    this._kneeCompression = 0;
+    this._currentSink = 0;
+    this._smoothLift = 0;
+    this._sinking = false;
+    this._sinkTimer = 0;
 
     this._torso = null;
     this._head = null;
@@ -1377,44 +1445,50 @@ export class PlayerSkier {
     }
 
     // Position Lerp
-    const x = this._prevWx + (this.wx - this._prevWx) * alpha;
-    const z = this._prevWz + (this.wz - this._prevWz) * alpha;
-    const y = this._prevY + (this.y - this._prevY) * alpha;
+    const safeAlpha = isFinite(alpha) ? alpha : 1;
+    const safeDt = (isFinite(dt) && dt > 0) ? dt : 0;
+    const x = this._prevWx + (this.wx - this._prevWx) * safeAlpha;
+    const z = this._prevWz + (this.wz - this._prevWz) * safeAlpha;
+    const y = this._prevY + (this.y - this._prevY) * safeAlpha;
     
     if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return;
 
     // Smoothly decay knee compression force over time
     if (this._kneeCompression > 0) {
-      this._kneeCompression *= Math.pow(0.01, dt);
+      this._kneeCompression *= Math.pow(0.01, safeDt);
       if (this._kneeCompression < 0.001) this._kneeCompression = 0;
     }
 
     this.mesh.position.set(x, y + 0.15 - (this._kneeCompression || 0) * 0.5, z);
 
     // Frame-rate independent exponential tracking
-    const yawSmooth = 1 - Math.exp(-32 * dt);
-    const smoothFactor = 1 - Math.exp(-16 * dt);
+    const yawSmooth = 1 - Math.exp(-32 * safeDt);
+    const smoothFactor = 1 - Math.exp(-16 * safeDt);
 
     // Mesh Rotation
-    const targetRot = this.heading;
+    const targetRot = isFinite(this.heading) ? this.heading : 0;
     let diff = targetRot - this.mesh.rotation.y;
     if (isFinite(diff)) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
       this.mesh.rotation.y += diff * yawSmooth; 
+    } else {
+      this.mesh.rotation.y = targetRot;
     }
     // Lean into the turn crisply
-    const targetLean = -this._steerInput * 0.32 - (this.angularVelocity || 0) * 0.05;
-    if (this._currentLean === undefined) this._currentLean = 0;
+    const steerInput = isFinite(this._steerInput) ? this._steerInput : 0;
+    const angVel = isFinite(this.angularVelocity) ? this.angularVelocity : 0;
+    const targetLean = -steerInput * 0.32 - angVel * 0.05;
+    if (!isFinite(this._currentLean)) this._currentLean = 0;
     this._currentLean += (targetLean - this._currentLean) * smoothFactor;
     // Lerp climb weight smoothly
-    if (this._climbWeight === undefined) this._climbWeight = 0.0;
+    if (!isFinite(this._climbWeight)) this._climbWeight = 0.0;
     const targetClimbWeight = this.isClimbing ? 1.0 : 0.0;
     this._climbWeight += (targetClimbWeight - this._climbWeight) * smoothFactor;
 
     // Ski Edge Roll & Body Leaning
-    const edgeRollTarget = -(this.angularVelocity || 0) * 0.22;
-    if (this._currentEdgeRoll === undefined) this._currentEdgeRoll = 0;
+    const edgeRollTarget = -angVel * 0.22;
+    if (!isFinite(this._currentEdgeRoll)) this._currentEdgeRoll = 0;
     this._currentEdgeRoll += (edgeRollTarget - this._currentEdgeRoll) * smoothFactor;
     
     if (this._leftSki && this._rightSki) {
@@ -1425,33 +1499,36 @@ export class PlayerSkier {
     // GS Tuck Stance & Body Lean (or Hockey-Stop / Snowplow check when braking)
     const isTucking = this._keys.forward && this.grounded && !this.isClimbing;
     const isBraking = this._keys.brake && this.grounded && !this.isClimbing;
-    const tuckWeightTarget = isTucking ? 1.0 : (isBraking ? 0.0 : Math.min(this.speed / 12.0, 0.6));
-    if (this._tuckWeight === undefined) this._tuckWeight = 0;
+    const safeSpeed = isFinite(this.speed) ? this.speed : 0;
+    const tuckWeightTarget = isTucking ? 1.0 : (isBraking ? 0.0 : Math.min(safeSpeed / 12.0, 0.6));
+    if (!isFinite(this._tuckWeight)) this._tuckWeight = 0;
     this._tuckWeight += (tuckWeightTarget - this._tuckWeight) * smoothFactor;
 
     const brakeWeightTarget = isBraking ? 1.0 : 0.0;
-    if (this._brakeWeight === undefined) this._brakeWeight = 0;
+    if (!isFinite(this._brakeWeight)) this._brakeWeight = 0;
     this._brakeWeight += (brakeWeightTarget - this._brakeWeight) * smoothFactor;
 
     if (!this.isClimbing && this._torso) {
       const compressionOffset = (this._kneeCompression || 0) + this._brakeWeight * 0.05;
       this._torso.position.y = (0.32 - this._tuckWeight * 0.08) - compressionOffset;
       this._torso.rotation.x = this._tuckWeight * 0.35 - this._brakeWeight * 0.14;
-      const counterRot = (this.angularVelocity || 0) * 0.06;
+      const counterRot = angVel * 0.06;
       this._torso.rotation.y = counterRot;
       if (this._head) this._head.rotation.y = counterRot;
       if (this._helmet) this._helmet.rotation.y = counterRot;
     }
 
     // Visual rotation: Tilt skier based on steering + airtime tricks
-    const lean = this._currentLean;
-    let targetPitch = (this.cameraPitch || 0) * 0.5 - (this.vy * 0.02);
+    const lean = isFinite(this._currentLean) ? this._currentLean : 0;
+    const safeVy = isFinite(this.vy) ? this.vy : 0;
+    let targetPitch = (this.cameraPitch || 0) * 0.5 - (safeVy * 0.02);
     if (this.isClimbing) {
       targetPitch += 0.4 * this._climbWeight; // Lean forward into the slope
     }
+    if (!isFinite(targetPitch)) targetPitch = 0;
 
     if (!this.grounded) {
-      this.mesh.rotation.y = this.heading + (this.airSpinYaw || 0);
+      this.mesh.rotation.y = targetRot + (this.airSpinYaw || 0);
       this.mesh.rotation.x = targetPitch + (this.airSpinPitch || 0);
       this.mesh.rotation.z = lean;
 
@@ -1491,7 +1568,7 @@ export class PlayerSkier {
       this.mesh.rotation.x = targetPitch;
       if (this._leftSki && this._rightSki) {
         // Subtle snowplow wedge when braking without hard turn
-        const plowAngle = this._brakeWeight * (1 - Math.min(1, Math.abs(this._steerInput))) * 0.16;
+        const plowAngle = this._brakeWeight * (1 - Math.min(1, Math.abs(steerInput))) * 0.16;
         this._leftSki.rotation.y = -plowAngle;
         this._rightSki.rotation.y = plowAngle;
       }
@@ -1565,8 +1642,8 @@ export class PlayerSkier {
     this._updateMeshVisibility();
 
     // Update splash particles
-    this._updateSplashParticles(dt);
-    this._updateSnowParticles(dt);
+    this._updateSplashParticles(safeDt);
+    this._updateSnowParticles(safeDt);
 
     // Dual Ski Carve Trails
     if (!this._trailsVisible) {
@@ -1844,7 +1921,7 @@ export class PlayerSkier {
     if (isFinite(diff)) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
-      const camFollowRate = (this._steerInput !== 0 || this._keys.brake) ? 14.0 : 10.0;
+      const camFollowRate = ((this._steerInput || 0) !== 0 || this._keys.brake) ? 14.0 : 10.0;
       const headingSmooth = 1 - Math.exp(-camFollowRate * frameDt);
       this.cameraHeading += diff * headingSmooth;
     }

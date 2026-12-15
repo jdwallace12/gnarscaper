@@ -933,7 +933,7 @@ export class Skiers {
 
       // Parachute Visual Mesh Position & Level Flight
       if (s.chuteGroup) {
-        if (s.paragliding && s.active && s.mesh.visible && !isNearLift) {
+        if (s.paragliding && s.active && s.mesh.visible && !disableChute) {
           s.chuteGroup.visible = true;
           s.chuteGroup.position.set(s.wx, s.y + 0.15, s.wz);
           s.chuteGroup.rotation.y = s.mesh.rotation.y;
