@@ -30,11 +30,20 @@ export class SceneManager {
     // Scene
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x2a4a6b, 0.0015);
-    
+    this.scene.environmentIntensity = 0.55;
+
+    // Sky IBL environment state (baked via PMREM only when lighting changes)
+    this._pmremGenerator = null;
+    this._envRT = null;
+    this._envTimer = null;
+    this._lastEnvBakeTime = 0;
+    this._tmpEnvColor = new THREE.Color();
+
     // Time of day state (6.0 to 22.0 hours, default 17.5 = Golden Hour)
     this.timeOfDay = 17.5;
     
     this._buildSky();
+    this._buildEnvScene();
     this._buildLights();
 
     // Set initial dramatic lighting (Golden Hour)
@@ -93,6 +102,8 @@ export class SceneManager {
     try {
       await this.renderer.init();
       console.log('Renderer initialized successfully');
+      this._pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      this._updateEnvironment(true);
     } catch (e) {
       console.error('Renderer init failed:', e);
     }
@@ -339,20 +350,29 @@ export class SceneManager {
     this.sun.intensity = sunIntensity;
 
     this.ambientLight.color.copy(hemiSkyColor).multiplyScalar(0.4);
-    this.ambientLight.intensity = 0.25;
+    this.ambientLight.intensity = 0.16;
 
     this.hemiLight.color.copy(hemiSkyColor);
     this.hemiLight.groundColor.copy(hemiGroundColor);
     this.hemiLight.intensity = 0.55;
 
+    this.scene.environmentIntensity = this.timeOfDay >= 20.5 ? 0.35 : 0.55;
     this.renderer.toneMappingExposure = exposure;
 
     // Update scene fog
     this.scene.fog.color.copy(fogColor);
     this.scene.fog.density = fogDensity;
 
-    // Update dynamic sky mesh
+    // Update dynamic sky mesh and cached sky reflection state
     this._updateSkyGradient(horizonColorSky => skyHorizonColor, skyTopColor);
+    this._envParams = {
+      horizonColor: skyHorizonColor.clone(),
+      topColor: skyTopColor.clone(),
+      groundColor: hemiGroundColor.clone(),
+      sunColor: sunColor.clone(),
+      sunIntensity
+    };
+    this._scheduleEnvironmentUpdate();
   }
 
   setLightingPreset(presetName) {
@@ -394,6 +414,78 @@ export class SceneManager {
     });
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyMesh);
+  }
+
+  _buildEnvScene() {
+    this._envScene = new THREE.Scene();
+
+    const envGeo = new THREE.SphereGeometry(100, 24, 24);
+    const pos = envGeo.attributes.position;
+    envGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+    const envMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false
+    });
+    this._envSkyMesh = new THREE.Mesh(envGeo, envMat);
+    this._envScene.add(this._envSkyMesh);
+
+    const sunGeo = new THREE.SphereGeometry(10, 16, 16);
+    const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this._envSunMesh = new THREE.Mesh(sunGeo, sunMat);
+    this._envScene.add(this._envSunMesh);
+  }
+
+  _scheduleEnvironmentUpdate() {
+    if (!this._pmremGenerator || !this.renderer.hasInitialized()) return;
+
+    const now = performance.now();
+    if (now - this._lastEnvBakeTime >= 90) {
+      if (this._envTimer) {
+        clearTimeout(this._envTimer);
+        this._envTimer = null;
+      }
+      this._updateEnvironment();
+    } else if (!this._envTimer) {
+      this._envTimer = setTimeout(() => {
+        this._envTimer = null;
+        this._updateEnvironment();
+      }, 90);
+    }
+  }
+
+  _updateEnvironment(force = false) {
+    if (!this._pmremGenerator || !this._envParams || !this.renderer.hasInitialized()) return;
+    if (!force && !this.renderer) return;
+
+    const { horizonColor, topColor, groundColor, sunColor, sunIntensity } = this._envParams;
+    const pos = this._envSkyMesh.geometry.attributes.position;
+    const colors = this._envSkyMesh.geometry.attributes.color;
+    const tmp = this._tmpEnvColor;
+    const lowerGround = tmp.copy(groundColor).lerp(horizonColor, 0.35).clone();
+
+    for (let i = 0; i < pos.count; i++) {
+      const ny = pos.getY(i) / 100.0;
+      if (ny >= 0) {
+        tmp.lerpColors(horizonColor, topColor, Math.pow(ny, 0.65));
+      } else {
+        tmp.lerpColors(horizonColor, lowerGround, Math.min(1, Math.pow(-ny, 0.65)));
+      }
+      colors.setXYZ(i, tmp.r, tmp.g, tmp.b);
+    }
+    colors.needsUpdate = true;
+
+    const sunDir = this.sunOffset ? this.sunOffset.clone().normalize().multiplyScalar(85) : new THREE.Vector3(40, 60, 40);
+    this._envSunMesh.position.copy(sunDir);
+    const sunBoost = Math.max(0.75, sunIntensity * 1.35);
+    this._envSunMesh.material.color.copy(sunColor).multiplyScalar(sunBoost);
+
+    const prevRT = this._envRT;
+    const nextRT = this._pmremGenerator.fromScene(this._envScene, 0.015, 0.5, 250, { size: 128 });
+    this.scene.environment = nextRT.texture;
+    this._envRT = nextRT;
+    this._lastEnvBakeTime = performance.now();
+    if (prevRT) prevRT.dispose();
   }
 
   _updateSkyGradient(horizonColor, topColor) {

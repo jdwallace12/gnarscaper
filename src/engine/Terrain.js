@@ -1,4 +1,20 @@
 import * as THREE from "three/webgpu";
+import {
+  varying,
+  positionGeometry,
+  normalLocal,
+  cameraPosition,
+  vertexColor,
+  mx_noise_vec3,
+  mx_noise_float,
+  vec3,
+  float,
+  smoothstep,
+  mix,
+  min,
+  clamp,
+  transformNormalToView,
+} from "three/tsl";
 import { computeNaturalSnow } from "./snowMath.js";
 
 export class Terrain {
@@ -27,12 +43,7 @@ export class Terrain {
     const colors = new Float32Array(count * 3);
     this.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-    this.material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: false,
-      roughness: 0.68,
-      metalness: 0.02,
-    });
+    this.material = this._createTerrainMaterial();
 
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.castShadow = true;
@@ -53,6 +64,46 @@ export class Terrain {
       resolution: this.resolution,
       snowPack: this.snowPack
     });
+  }
+
+  _createTerrainMaterial() {
+    const vPos = varying(positionGeometry, "vTerrainPos");
+    const vLocalN = varying(normalLocal, "vTerrainN");
+    const vCol = vertexColor().rgb;
+
+    // Snow colors stay bright across all RGB channels (>= 0.70), while rock/grass/sand stay <= 0.50
+    const minChan = min(vCol.r, min(vCol.g, vCol.b));
+    const snowMask = smoothstep(0.56, 0.74, minChan);
+
+    // Distance fade keeps close slopes crisp while preventing shimmer on far alpine ridges
+    const camDist = cameraPosition.sub(vPos).length();
+    const detailFade = float(1.0).sub(smoothstep(45.0, 220.0, camDist));
+
+    // Triplanar 3D procedural normal detail: craggy granite on rock vs. wind sastrugi & crystal grain on snow
+    const rockNoise = mx_noise_vec3(vPos.mul(0.38))
+      .add(mx_noise_vec3(vPos.mul(1.35)).mul(0.45));
+    const snowNoise = mx_noise_vec3(vec3(vPos.x.mul(0.26), vPos.y.mul(0.26), vPos.z.mul(0.52)))
+      .add(mx_noise_vec3(vPos.mul(2.1)).mul(0.35));
+
+    const detailVec = mix(rockNoise.mul(0.20), snowNoise.mul(0.06), snowMask).mul(detailFade);
+    const perturbedLocalN = vLocalN.add(detailVec).normalize();
+
+    // Mineral micro-grain on rock/grass + subtle sunlit crystal facet sparkle on snow
+    const mineralGrain = mx_noise_float(vPos.mul(0.65));
+    const snowSparkle = smoothstep(0.24, 0.56, mx_noise_float(vPos.mul(4.8)));
+    const rockColor = clamp(vCol.mul(float(1.0).add(mineralGrain.mul(0.14).mul(detailFade))), 0.0, 1.0);
+    const snowColor = clamp(vCol.add(snowSparkle.mul(0.035).mul(detailFade)), 0.0, 1.0);
+
+    const mat = new THREE.MeshStandardNodeMaterial({
+      vertexColors: true,
+      flatShading: false,
+      roughness: 0.68,
+      metalness: 0.02,
+    });
+    mat.normalNode = transformNormalToView(perturbedLocalN);
+    mat.colorNode = mix(rockColor, snowColor, snowMask);
+    mat.roughnessNode = mix(float(0.88), mix(float(0.56), float(0.32), snowSparkle), snowMask);
+    return mat;
   }
 
   addOnInitListener(callback) {

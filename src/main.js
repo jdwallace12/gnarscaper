@@ -280,12 +280,14 @@ terrain.addOnInitListener((msg) => {
   if (firstInit) {
     firstInit = false;
     generateInitialFoliage();
+    snowGlints.refresh();
   } else if (msg && msg.type === 'preset_done') {
     generateInitialFoliage(msg.preset);
     water.updateDepthMap();
     clouds.updatePositions(seaLevel);
     trees.updatePositions(seaLevel);
     boulders.updatePositions(seaLevel);
+    snowGlints.refresh();
     playerSkier.seaLevel = seaLevel;
   }
 });

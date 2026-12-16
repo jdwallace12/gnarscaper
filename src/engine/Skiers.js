@@ -27,25 +27,15 @@ export class Skiers {
     this._chairlifts = null; // cached reference for attraction forces
     this._tmpColor = new THREE.Color();
 
-    // Shared materials across all skiers to reduce GPU state changes
-    this._bodyMat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.6 });
-    this._pantsMat = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.7 });
-    this._skinMat = new THREE.MeshStandardMaterial({ color: 0xf4d4b0, roughness: 0.8 });
-    this._skiMat = new THREE.MeshStandardMaterial({ color: 0xffa500, roughness: 0.3, metalness: 0.2 });
-
-    this.materials = [
-      this._bodyMat, // 0 torso
-      this._skinMat, // 1 head
-      this._pantsMat, // 2 leg
-      this._pantsMat, // 3 leg
-      this._skiMat,  // 4 ski
-      this._skiMat,  // 5 ski
-      this._skiMat,  // 6 pole
-      this._skiMat   // 7 pole
-    ];
+    // Single shared vertex-colored material across all NPC skiers (1 draw call instead of 8)
+    this._skierMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.65,
+      metalness: 0.05,
+    });
 
     this.mergedGeo = this._buildSkierGeo();
-    this.skierIM = new THREE.InstancedMesh(this.mergedGeo, this.materials, MAX_SKIERS);
+    this.skierIM = new THREE.InstancedMesh(this.mergedGeo, this._skierMat, MAX_SKIERS);
     this.skierIM.castShadow = true;
     this.skierIM.frustumCulled = false;
     this.skierIM.count = 0;
@@ -162,6 +152,8 @@ export class Skiers {
       trail,
       trailPoints: [],
       trailStartIndex: 0,
+      _syncedStartIndex: 0,
+      _syncedLength: 0,
       _lastLeftPoint: null,
       _lastRightPoint: null,
       speed: 0,
@@ -200,8 +192,12 @@ export class Skiers {
 
     this._updateSpatialHash();
 
+    const hasClouds = !!(activeClouds && activeClouds.group.visible && activeClouds.cloudSystems && activeClouds.cloudSystems.length > 0);
+
     for (const s of this.skiers) {
       if (s.trailStartIndex === undefined) s.trailStartIndex = 0;
+      if (s._syncedStartIndex === undefined) s._syncedStartIndex = 0;
+      if (s._syncedLength === undefined) s._syncedLength = 0;
 
       // Trail Fading/Overwriting (in steps of 12 floats = 2 segments = 1 left+right pair)
       let fadePointsCount = isSnowing ? 12 : 0; // If snowing everywhere, remove old tracks rapidly
@@ -215,37 +211,26 @@ export class Skiers {
         s.trailStartIndex += Math.min(fadePointsCount, s.trailPoints.length - s.trailStartIndex);
       }
 
-      let activeLength = s.trailPoints.length - s.trailStartIndex;
-      
       // Amortize garbage collection by periodically dumping old points from memory
       if (s.trailStartIndex > 6000 * 3) {
-        s.trailPoints = s.trailPoints.slice(s.trailStartIndex);
+        const cut = s.trailStartIndex;
+        s.trailPoints = s.trailPoints.slice(cut);
         s.trailStartIndex = 0;
+        if (s._syncedStartIndex >= cut) {
+          s._syncedStartIndex -= cut;
+          s._syncedLength -= cut;
+        } else {
+          s._syncedStartIndex = -1;
+          s._syncedLength = 0;
+        }
       }
 
-      // Update trail geometry buffer for active and inactive (if they still have tracks fading)
-      if (activeLength > 0 || isSnowing || (activeClouds && activeClouds.group.visible)) {
-         const posAttr = s.trail.geometry.attributes.position;
-         for (let j = 0; j < activeLength; j += 3) {
-            const idx = s.trailStartIndex + j;
-            
-            // If under localized cloud shadows, tracks slowly sink into the terrain to simulate being snowed over
-            if (activeClouds && activeClouds.group.visible && activeClouds.isUnderCloud(s.trailPoints[idx], s.trailPoints[idx+2])) {
-               const h = this.terrain.getInterpolatedHeight(s.trailPoints[idx], s.trailPoints[idx+2]);
-               if (s.trailPoints[idx+1] > h - 0.2) {
-                  s.trailPoints[idx+1] -= dt * 0.4; // Sinks roughly 0.4 world units per second
-               }
-            }
-            
-            posAttr.array[j] = s.trailPoints[idx];
-            posAttr.array[j+1] = s.trailPoints[idx+1];
-            posAttr.array[j+2] = s.trailPoints[idx+2];
-         }
-         posAttr.needsUpdate = true;
-         s.trail.geometry.setDrawRange(0, activeLength / 3);
+      if (!s.active) {
+        if (this._trailsVisible && (s.trailPoints.length - s.trailStartIndex > 0 || s._syncedLength > s._syncedStartIndex)) {
+          this._syncSkierTrail(s, dt, hasClouds, activeClouds);
+        }
+        continue;
       }
-
-      if (!s.active) continue;
 
       // Walking, waiting, and riding states handle their own logic
       // Grid boundary check only applies to actively skiing
@@ -373,6 +358,8 @@ export class Skiers {
             s.speed = 0;
             s.trailPoints = [];
             s.trailStartIndex = 0;
+            s._syncedStartIndex = 0;
+            s._syncedLength = 0;
             s.trail.geometry.setDrawRange(0, 0);
             s._lastLeftPoint = null;
             s._lastRightPoint = null;
@@ -1031,6 +1018,10 @@ export class Skiers {
         s._lastLeftPoint = null;
         s._lastRightPoint = null;
       }
+
+      if (this._trailsVisible) {
+        this._syncSkierTrail(s, dt, hasClouds, activeClouds);
+      }
     }
 
     // Sync InstancedMesh
@@ -1089,6 +1080,8 @@ export class Skiers {
       if (s.chuteGroup) s.chuteGroup.visible = false;
       s.trailPoints = [];
       s.trailStartIndex = 0;
+      s._syncedStartIndex = 0;
+      s._syncedLength = 0;
       s.trail.geometry.setDrawRange(0, 0);
       s._lastLeftPoint = null;
       s._lastRightPoint = null;
@@ -1108,6 +1101,8 @@ export class Skiers {
       s.glideHeading = Math.atan2(respawnTarget.x - s.wx, respawnTarget.z - s.wz);
       s.trailPoints = [];
       s.trailStartIndex = 0;
+      s._syncedStartIndex = 0;
+      s._syncedLength = 0;
       s.trail.geometry.setDrawRange(0, 0);
       s._lastLeftPoint = null;
       s._lastRightPoint = null;
@@ -1207,10 +1202,79 @@ export class Skiers {
     this._snowPool = [];
   }
 
+  /**
+   * Incrementally sync a skier's trailPoints into its GPU BufferAttribute, avoiding
+   * full 12,000-float copies and redundant GPU uploads when nothing changed.
+   */
+  _syncSkierTrail(s, dt, hasClouds, activeClouds) {
+    const start = s.trailStartIndex;
+    const rawLen = s.trailPoints.length - start;
+    const activeLength = rawLen > 0 ? Math.min(4000 * 3, rawLen) : 0;
+    const targetEnd = start + activeLength;
+    const posAttr = s.trail.geometry.attributes.position;
+    const arr = posAttr.array;
+
+    let needsUpload = false;
+
+    if (activeLength === 0) {
+      if (s._syncedLength !== s._syncedStartIndex) {
+        s.trail.geometry.setDrawRange(0, 0);
+      }
+      s._syncedStartIndex = start;
+      s._syncedLength = start;
+      return;
+    }
+
+    if (s._syncedStartIndex !== start || s._syncedLength !== targetEnd) {
+      if (s._syncedStartIndex >= 0 && start >= s._syncedStartIndex && s._syncedLength > start) {
+        const shift = start - s._syncedStartIndex;
+        const prevActiveLen = s._syncedLength - s._syncedStartIndex;
+        const overlapLen = Math.min(activeLength, prevActiveLen - shift);
+        if (shift > 0 && overlapLen > 0) {
+          arr.copyWithin(0, shift, shift + overlapLen);
+        }
+        for (let j = overlapLen; j < activeLength; j++) {
+          arr[j] = s.trailPoints[start + j];
+        }
+      } else {
+        for (let j = 0; j < activeLength; j++) {
+          arr[j] = s.trailPoints[start + j];
+        }
+      }
+      s._syncedStartIndex = start;
+      s._syncedLength = targetEnd;
+      s.trail.geometry.setDrawRange(0, activeLength / 3);
+      needsUpload = true;
+    }
+
+    // If under localized cloud shadows, sink affected tracks slowly without forcing uploads elsewhere
+    if (hasClouds) {
+      let didSink = false;
+      for (let j = 0; j < activeLength; j += 3) {
+        const idx = start + j;
+        if (activeClouds.isUnderCloud(s.trailPoints[idx], s.trailPoints[idx + 2])) {
+          const h = this.terrain.getInterpolatedHeight(s.trailPoints[idx], s.trailPoints[idx + 2]);
+          if (s.trailPoints[idx + 1] > h - 0.2) {
+            const nextY = s.trailPoints[idx + 1] - dt * 0.4;
+            s.trailPoints[idx + 1] = nextY;
+            arr[j + 1] = nextY;
+            didSink = true;
+          }
+        }
+      }
+      if (didSink) needsUpload = true;
+    }
+
+    if (needsUpload) {
+      posAttr.needsUpdate = true;
+    }
+  }
+
   setTrailsVisible(visible) {
     this._trailsVisible = visible;
     for (const s of this.skiers) {
       if (s.trail) s.trail.visible = this._trailsVisible;
+      if (visible) this._syncSkierTrail(s, 0, false, null);
     }
   }
 
@@ -1223,30 +1287,45 @@ export class Skiers {
   }
 
   _buildSkierGeo() {
-    const geos = [];
+    const parts = [];
+    const col = new THREE.Color();
+
+    const addPart = (geo, hex) => {
+      const nonIdx = geo.toNonIndexed();
+      const count = nonIdx.attributes.position.count;
+      const colors = new Float32Array(count * 3);
+      col.setHex(hex);
+      for (let i = 0; i < count; i++) {
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
+      nonIdx.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      parts.push(nonIdx);
+    };
 
     // Torso
     const torso = new THREE.BoxGeometry(0.12, 0.18, 0.08);
     torso.translate(0, 0.28, 0);
-    geos.push(torso);
+    addPart(torso, 0xe63946);
 
     // Head
     const head = new THREE.SphereGeometry(0.05, 6, 6);
     head.translate(0, 0.42, 0);
-    geos.push(head);
+    addPart(head, 0xf4d4b0);
 
     // Legs
     for (const side of [-1, 1]) {
       const leg = new THREE.BoxGeometry(0.04, 0.16, 0.05);
       leg.translate(side * 0.035, 0.12, 0);
-      geos.push(leg);
+      addPart(leg, 0x1d3557);
     }
 
     // Skis
     for (const side of [-1, 1]) {
       const ski = new THREE.BoxGeometry(0.08, 0.03, 0.6);
       ski.translate(side * 0.08, 0.015, 0);
-      geos.push(ski);
+      addPart(ski, 0xffa500);
     }
 
     // Poles
@@ -1254,14 +1333,10 @@ export class Skiers {
       const pole = new THREE.CylinderGeometry(0.01, 0.01, 0.4, 4);
       pole.rotateZ(side * 0.2);
       pole.translate(side * 0.16, 0.2, 0);
-      geos.push(pole);
+      addPart(pole, 0xffa500);
     }
 
-    for (let i = 0; i < geos.length; i++) {
-      geos[i] = geos[i].toNonIndexed();
-    }
-
-    return BufferGeometryUtils.mergeGeometries(geos, true);
+    return BufferGeometryUtils.mergeGeometries(parts, false);
   }
 
   // ---- Snow Powder Particle System ----

@@ -29,7 +29,7 @@ const _tmpBase = new THREE.Color();
 const _tmpResult = new THREE.Color();
 const _tmpSnow = new THREE.Color();
 
-function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature = 0, grassAmount = 0) {
+function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature = 0, grassAmount = 0, wx = 0, wz = 0) {
   const base = _tmpBase;
   const result = _tmpResult;
   
@@ -65,6 +65,17 @@ function _colorForHeight(h, seaLevel, steepness = 0, snowAmount = 0, curvature =
     const lushFactor = Math.min(grassAmount, 1.0);
     result.lerpColors(base, LUSH_GRASS, lushFactor);
     base.copy(result);
+  }
+
+  // Geological rock strata banding & concave crevice AO on exposed rock and alpine ground
+  if (h > seaLevel + 1.5 && (steepness > 0.55 || h > seaLevel + 28)) {
+    const strataNoise = fbm(wx * 0.025, wz * 0.025, 2, 2.0, 0.5);
+    const strata = Math.sin(h * 0.32 + strataNoise * 3.8);
+    base.multiplyScalar(1.0 + strata * 0.11);
+  }
+  if (h > seaLevel + 0.5 && curvature > 0.02) {
+    const ao = 1.0 - Math.min(0.24, curvature * 0.13);
+    base.multiplyScalar(ao);
   }
 
   const naturalSnow = computeNaturalSnow(h, seaLevel, currentSnowPack, steepness, curvature);
@@ -611,6 +622,7 @@ function computeColors(seaLevel, minX = 0, maxX = resolution - 1, minZ = 0, maxZ
   }
 
   const spacing = size / (resolution - 1);
+  const half = size * 0.5;
   const invSpacing2 = 1 / (2 * spacing);
 
   const startX = Math.max(0, Math.floor(minX) - 2);
@@ -619,7 +631,9 @@ function computeColors(seaLevel, minX = 0, maxX = resolution - 1, minZ = 0, maxZ
   const endZ = Math.min(resolution - 1, Math.ceil(maxZ) + 2);
 
   for (let gz = startZ; gz <= endZ; gz++) {
+    const wz = gz * spacing - half;
     for (let gx = startX; gx <= endX; gx++) {
+      const wx = gx * spacing - half;
       const i = gz * resolution + gx;
       const h = heightmap[i];
 
@@ -634,7 +648,7 @@ function computeColors(seaLevel, minX = 0, maxX = resolution - 1, minZ = 0, maxZ
 
       const curvature = hL + hR + hU + hD - 4.0 * h;
 
-      const c = _colorForHeight(h, seaLevel, steepness, snowmap[i], curvature, grassmap ? grassmap[i] : 0);
+      const c = _colorForHeight(h, seaLevel, steepness, snowmap[i], curvature, grassmap ? grassmap[i] : 0, wx, wz);
       currentColors[i * 3 + 0] = c.r;
       currentColors[i * 3 + 1] = c.g;
       currentColors[i * 3 + 2] = c.b;
