@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildRealisticSkiGeometry } from './skiGeometry.js';
 
 /**
  * Skier entity that follows the steepest downhill gradient on the terrain.
@@ -1401,25 +1402,45 @@ export class Skiers {
       addPart(boot, 0x1a1d24);
     }
 
-    // Skis with curved upturned tips, tails & bindings
+    // Sculpted carving skis (sidecut, camber, rocker) with dark base & two-piece alpine bindings
     for (const side of [-1, 1]) {
-      const plank = new THREE.BoxGeometry(0.075, 0.024, 0.62);
-      plank.translate(side * 0.075, 0.012, 0.03);
-      addPart(plank, 0xffa500);
+      const skiGeo = buildRealisticSkiGeometry({
+        length: 0.88,
+        waistWidth: 0.062,
+        tipWidth: 0.088,
+        tailWidth: 0.080,
+        thickness: 0.018,
+        tipRise: 0.072,
+        tailRise: 0.036,
+        camber: 0.008,
+        centerZ: 0.03,
+        segments: 10,
+      });
+      skiGeo.translate(side * 0.075, 0.012, 0);
+      addPart(skiGeo, 0xffa500);
 
-      const tip = new THREE.BoxGeometry(0.075, 0.02, 0.14);
-      tip.rotateX(0.38);
-      tip.translate(side * 0.075, 0.035, 0.37);
-      addPart(tip, 0xffa500);
+      const baseGeo = buildRealisticSkiGeometry({
+        length: 0.875,
+        waistWidth: 0.066,
+        tipWidth: 0.091,
+        tailWidth: 0.083,
+        thickness: 0.006,
+        tipRise: 0.072,
+        tailRise: 0.036,
+        camber: 0.008,
+        centerZ: 0.03,
+        segments: 10,
+      });
+      baseGeo.translate(side * 0.075, 0.004, 0);
+      addPart(baseGeo, 0x171a21);
 
-      const tail = new THREE.BoxGeometry(0.075, 0.02, 0.10);
-      tail.rotateX(-0.25);
-      tail.translate(side * 0.075, 0.024, -0.30);
-      addPart(tail, 0xffa500);
+      const toe = new THREE.BoxGeometry(0.052, 0.022, 0.050);
+      toe.translate(side * 0.075, 0.032, 0.072);
+      addPart(toe, 0x1a1a24);
 
-      const binding = new THREE.BoxGeometry(0.056, 0.028, 0.13);
-      binding.translate(side * 0.075, 0.03, 0);
-      addPart(binding, 0x1a1a24);
+      const heel = new THREE.BoxGeometry(0.050, 0.028, 0.060);
+      heel.translate(side * 0.075, 0.036, -0.062);
+      addPart(heel, 0x1a1a24);
     }
 
     // Arms + gloved hands holding angled poles with baskets (no floating poles)

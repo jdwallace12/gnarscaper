@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Water } from './Water.js';
 import { Snowmobile } from './Snowmobile.js';
 import { ICONS } from '../ui/icons.js';
+import { buildRealisticSkiGeometry } from './skiGeometry.js';
 
 /**
  * Player-controlled skier for 3rd-person ski mode.
@@ -2443,52 +2444,120 @@ export class PlayerSkier {
     group.add(rightLeg);
     this._rightLeg = rightLeg;
 
-    // Skis with curved tips and bindings
+    // Realistic carving skis with sidecut, camber, rocker, base edge, topsheet stripe & two-piece alpine bindings
     const skiMat = this._skiMat;
-    const bindingMat = new THREE.MeshStandardMaterial({ color: 0x1a1a24, roughness: 0.5 });
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x171a21, roughness: 0.28, metalness: 0.55 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xff69b4, roughness: 0.35, metalness: 0.15 });
+    const bindingMat = new THREE.MeshStandardMaterial({ color: 0x1a1a24, roughness: 0.45, metalness: 0.25 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+
+    const sharedSkiGeo = buildRealisticSkiGeometry({
+      length: 1.02,
+      waistWidth: 0.068,
+      tipWidth: 0.098,
+      tailWidth: 0.088,
+      thickness: 0.019,
+      tipRise: 0.082,
+      tailRise: 0.042,
+      camber: 0.009,
+      centerZ: 0.04,
+      segments: 16,
+    });
+    const sharedBaseGeo = buildRealisticSkiGeometry({
+      length: 1.015,
+      waistWidth: 0.072,
+      tipWidth: 0.102,
+      tailWidth: 0.091,
+      thickness: 0.007,
+      tipRise: 0.082,
+      tailRise: 0.042,
+      camber: 0.009,
+      centerZ: 0.04,
+      segments: 16,
+    });
+    const sharedStripeGeo = buildRealisticSkiGeometry({
+      length: 0.86,
+      waistWidth: 0.022,
+      tipWidth: 0.032,
+      tailWidth: 0.028,
+      thickness: 0.004,
+      tipRise: 0.065,
+      tailRise: 0.032,
+      camber: 0.009,
+      centerZ: 0.05,
+      segments: 14,
+    });
 
     const createSki = (xOffset) => {
       const skiGroup = new THREE.Group();
-      
-      // Main ski body
-      const plank = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.025, 0.8),
-        skiMat
-      );
-      plank.position.set(0, 0, 0.05);
+
+      // Main sculpted topsheet body
+      const plank = new THREE.Mesh(sharedSkiGeo, skiMat);
       plank.castShadow = true;
       skiGroup.add(plank);
 
-      // Curved tip turned upward at front
-      const tip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.02, 0.16),
-        skiMat
-      );
-      tip.position.set(0, 0.025, 0.48);
-      tip.rotation.x = 0.35;
-      tip.castShadow = true;
-      skiGroup.add(tip);
+      // Dark sintered base + subtle metal edge lip underneath
+      const base = new THREE.Mesh(sharedBaseGeo, baseMat);
+      base.position.y = -0.008;
+      skiGroup.add(base);
 
-      // Turned up tail at back
-      const tail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.02, 0.12),
-        skiMat
-      );
-      tail.position.set(0, 0.015, -0.38);
-      tail.rotation.x = -0.25;
-      tail.castShadow = true;
-      skiGroup.add(tail);
+      // Racing accent topsheet stripe matching player jacket
+      const stripe = new THREE.Mesh(sharedStripeGeo, stripeMat);
+      stripe.position.y = 0.010;
+      skiGroup.add(stripe);
 
-      // Binding in center
-      const binding = new THREE.Mesh(
-        new THREE.BoxGeometry(0.065, 0.03, 0.16),
+      // Riser plate
+      const plate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.056, 0.010, 0.22),
         bindingMat
       );
-      binding.position.set(0, 0.025, 0);
-      binding.castShadow = true;
-      skiGroup.add(binding);
+      plate.position.set(0, 0.020, 0.0);
+      skiGroup.add(plate);
 
-      skiGroup.position.set(xOffset, 0.015, 0);
+      // Two-piece alpine binding: toe piece + heel piece + brake arms
+      const toePiece = new THREE.Mesh(
+        new THREE.BoxGeometry(0.058, 0.024, 0.056),
+        bindingMat
+      );
+      toePiece.position.set(0, 0.034, 0.082);
+      toePiece.castShadow = true;
+      skiGroup.add(toePiece);
+
+      const toeCap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.038, 0.012, 0.026),
+        metalMat
+      );
+      toeCap.position.set(0, 0.044, 0.088);
+      skiGroup.add(toeCap);
+
+      const heelPiece = new THREE.Mesh(
+        new THREE.BoxGeometry(0.054, 0.032, 0.068),
+        bindingMat
+      );
+      heelPiece.position.set(0, 0.038, -0.072);
+      heelPiece.castShadow = true;
+      skiGroup.add(heelPiece);
+
+      const heelLever = new THREE.Mesh(
+        new THREE.BoxGeometry(0.034, 0.012, 0.042),
+        metalMat
+      );
+      heelLever.position.set(0, 0.048, -0.095);
+      heelLever.rotation.x = -0.35;
+      skiGroup.add(heelLever);
+
+      // Brake arms tucked neatly above edges
+      for (const bSide of [-1, 1]) {
+        const brake = new THREE.Mesh(
+          new THREE.BoxGeometry(0.006, 0.010, 0.055),
+          metalMat
+        );
+        brake.position.set(bSide * 0.040, 0.034, -0.042);
+        brake.rotation.x = 0.25;
+        skiGroup.add(brake);
+      }
+
+      skiGroup.position.set(xOffset, 0.012, 0);
       return skiGroup;
     };
 
