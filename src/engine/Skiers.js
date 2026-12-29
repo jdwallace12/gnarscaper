@@ -19,6 +19,20 @@ const PARACHUTE_COLORS = [
   0x3b82f6  // Blue
 ];
 
+// Alpine outfit tints applied per instance (multiplied against white jacket base)
+const OUTFIT_COLORS = [
+  0xe63946, // Alpine Red
+  0x2563eb, // Cobalt Blue
+  0x0ea5e9, // Sky Cyan
+  0x16a34a, // Pine Green
+  0xf59e0b, // Gold
+  0xf97316, // Sunset Orange
+  0x9333ea, // Violet
+  0xec4899, // Magenta
+  0xe2e8f0, // Ice White
+  0x14b8a6, // Teal
+];
+
 export class Skiers {
   constructor(terrain) {
     this.terrain = terrain;
@@ -138,6 +152,7 @@ export class Skiers {
 
     // Parachute
     const chuteColor = PARACHUTE_COLORS[Math.floor(Math.random() * PARACHUTE_COLORS.length)];
+    const outfitColor = new THREE.Color(OUTFIT_COLORS[Math.floor(Math.random() * OUTFIT_COLORS.length)]);
     const chuteGroup = this._buildParachute(chuteColor);
 
     // Dual ski carving tracks matching player skier
@@ -153,6 +168,7 @@ export class Skiers {
 
     this.skiers.push({
       mesh,
+      outfitColor,
       chuteGroup,
       paragliding: false,
       wx, wz,
@@ -984,9 +1000,13 @@ export class Skiers {
         while (diff > Math.PI) diff -= Math.PI * 2;
         s.mesh.rotation.y += diff * 6.0 * dt; 
 
-        // Add a bit of pitch lean if in air
-        const targetPitch = s.grounded ? 0 : -s.vy * 0.015;
+        // Add forward athletic lean (and pitch in air)
+        const targetPitch = s.grounded ? Math.min(0.28, 0.1 + s.speed * 0.01) : -s.vy * 0.015;
         s.mesh.rotation.x += (targetPitch - s.mesh.rotation.x) * 4.0 * dt;
+
+        // Bank into carving turns for natural silhouette
+        const targetRoll = s.grounded ? -Math.sin(s.carvePhase || 0) * Math.min(0.32, 0.08 + s.speed * 0.015) : 0;
+        s.mesh.rotation.z += (targetRoll - s.mesh.rotation.z) * 6.0 * dt;
       }
 
       // Dual Trail points appending (left and right ski tracks matching player skier)
@@ -1042,18 +1062,24 @@ export class Skiers {
       }
     }
 
-    // Sync InstancedMesh
+    // Sync InstancedMesh (matrix + per-skier outfit tint in 1 draw call)
     let imCount = 0;
     for (const s of this.skiers) {
       if (s.active && s.mesh.visible) {
         s.mesh.updateMatrix();
         this.skierIM.setMatrixAt(imCount, s.mesh.matrix);
+        if (s.outfitColor) {
+          this.skierIM.setColorAt(imCount, s.outfitColor);
+        }
         imCount++;
       }
     }
     this.skierIM.count = imCount;
     if (imCount > 0) {
       this.skierIM.instanceMatrix.needsUpdate = true;
+      if (this.skierIM.instanceColor) {
+        this.skierIM.instanceColor.needsUpdate = true;
+      }
     }
     
     // Update all shared snow particles
@@ -1332,36 +1358,98 @@ export class Skiers {
       parts.push(nonIdx);
     };
 
-    // Torso
-    const torso = new THREE.BoxGeometry(0.12, 0.18, 0.08);
-    torso.translate(0, 0.28, 0);
-    addPart(torso, 0xe63946);
+    // Tapered alpine jacket torso (white base so instanceColor tints each skier's jacket)
+    const torso = new THREE.CylinderGeometry(0.085, 0.068, 0.20, 8);
+    torso.scale(1.0, 1.0, 0.72);
+    torso.translate(0, 0.29, 0);
+    addPart(torso, 0xffffff);
 
-    // Head
-    const head = new THREE.SphereGeometry(0.05, 6, 6);
-    head.translate(0, 0.42, 0);
+    // Compact dark backpack
+    const pack = new THREE.BoxGeometry(0.095, 0.13, 0.05);
+    pack.rotateX(0.08);
+    pack.translate(0, 0.30, -0.065);
+    addPart(pack, 0x2a2d3a);
+
+    // Head, helmet & reflective goggles band
+    const head = new THREE.SphereGeometry(0.05, 8, 6);
+    head.translate(0, 0.45, 0);
     addPart(head, 0xf4d4b0);
 
-    // Legs
+    const helmet = new THREE.SphereGeometry(0.058, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58);
+    helmet.rotateX(-0.1);
+    helmet.translate(0, 0.45, 0);
+    addPart(helmet, 0xffffff);
+
+    const goggles = new THREE.BoxGeometry(0.078, 0.028, 0.026);
+    goggles.translate(0, 0.455, 0.046);
+    addPart(goggles, 0x1e293b);
+
+    // Athletic bent-knee legs & dark ski boots
     for (const side of [-1, 1]) {
-      const leg = new THREE.BoxGeometry(0.04, 0.16, 0.05);
-      leg.translate(side * 0.035, 0.12, 0);
-      addPart(leg, 0x1d3557);
+      const thigh = new THREE.CylinderGeometry(0.032, 0.026, 0.12, 6);
+      thigh.rotateX(-0.22);
+      thigh.translate(side * 0.055, 0.165, 0.01);
+      addPart(thigh, 0x1d3557);
+
+      const shin = new THREE.CylinderGeometry(0.026, 0.022, 0.11, 6);
+      shin.rotateX(0.24);
+      shin.translate(side * 0.055, 0.09, 0.012);
+      addPart(shin, 0x1d3557);
+
+      const boot = new THREE.BoxGeometry(0.044, 0.048, 0.105);
+      boot.translate(side * 0.072, 0.038, 0.008);
+      addPart(boot, 0x1a1d24);
     }
 
-    // Skis
+    // Skis with curved upturned tips, tails & bindings
     for (const side of [-1, 1]) {
-      const ski = new THREE.BoxGeometry(0.08, 0.03, 0.6);
-      ski.translate(side * 0.08, 0.015, 0);
-      addPart(ski, 0xffa500);
+      const plank = new THREE.BoxGeometry(0.075, 0.024, 0.62);
+      plank.translate(side * 0.075, 0.012, 0.03);
+      addPart(plank, 0xffa500);
+
+      const tip = new THREE.BoxGeometry(0.075, 0.02, 0.14);
+      tip.rotateX(0.38);
+      tip.translate(side * 0.075, 0.035, 0.37);
+      addPart(tip, 0xffa500);
+
+      const tail = new THREE.BoxGeometry(0.075, 0.02, 0.10);
+      tail.rotateX(-0.25);
+      tail.translate(side * 0.075, 0.024, -0.30);
+      addPart(tail, 0xffa500);
+
+      const binding = new THREE.BoxGeometry(0.056, 0.028, 0.13);
+      binding.translate(side * 0.075, 0.03, 0);
+      addPart(binding, 0x1a1a24);
     }
 
-    // Poles
+    // Arms + gloved hands holding angled poles with baskets (no floating poles)
     for (const side of [-1, 1]) {
-      const pole = new THREE.CylinderGeometry(0.01, 0.01, 0.4, 4);
-      pole.rotateZ(side * 0.2);
-      pole.translate(side * 0.16, 0.2, 0);
-      addPart(pole, 0xffa500);
+      const upperArm = new THREE.CylinderGeometry(0.022, 0.019, 0.12, 5);
+      upperArm.rotateZ(side * 0.28);
+      upperArm.rotateX(-0.18);
+      upperArm.translate(side * 0.112, 0.31, 0.01);
+      addPart(upperArm, 0xffffff);
+
+      const foreArm = new THREE.CylinderGeometry(0.019, 0.016, 0.11, 5);
+      foreArm.rotateX(-0.85);
+      foreArm.translate(side * 0.132, 0.26, 0.055);
+      addPart(foreArm, 0xffffff);
+
+      const glove = new THREE.SphereGeometry(0.022, 5, 5);
+      glove.translate(side * 0.135, 0.23, 0.10);
+      addPart(glove, 0x1a1d24);
+
+      const pole = new THREE.CylinderGeometry(0.008, 0.007, 0.38, 4);
+      pole.rotateX(0.62);
+      pole.rotateZ(side * 0.14);
+      pole.translate(side * 0.15, 0.10, -0.02);
+      addPart(pole, 0x94a3b8);
+
+      const basket = new THREE.CylinderGeometry(0.028, 0.028, 0.008, 6);
+      basket.rotateX(0.62);
+      basket.rotateZ(side * 0.14);
+      basket.translate(side * 0.165, 0.01, -0.14);
+      addPart(basket, 0x1a1d24);
     }
 
     return BufferGeometryUtils.mergeGeometries(parts, false);

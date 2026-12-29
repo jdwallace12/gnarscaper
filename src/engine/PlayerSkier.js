@@ -187,6 +187,9 @@ export class PlayerSkier {
     this._torso = null;
     this._head = null;
     this._helmet = null;
+    this._goggles = null;
+    this._leftArm = null;
+    this._rightArm = null;
     this._leftLeg = null;
     this._rightLeg = null;
     this._leftSki = null;
@@ -361,10 +364,13 @@ export class PlayerSkier {
   _updateMeshVisibility() {
     if (!this.mesh) return;
     const fp = !!this.firstPerson;
-    // In 1st person, hide head, helmet, and torso to prevent near-plane clipping
+    // In 1st person, hide head, helmet, goggles, torso, and arms to prevent near-plane clipping
     if (this._head) this._head.visible = !fp;
     if (this._helmet) this._helmet.visible = !fp;
+    if (this._goggles) this._goggles.visible = !fp;
     if (this._torso) this._torso.visible = !fp;
+    if (this._leftArm) this._leftArm.visible = !fp;
+    if (this._rightArm) this._rightArm.visible = !fp;
     // Parachute visible only in 3rd person or aloft
     if (this._parachute) this._parachute.visible = !fp && this.paragliding;
   }
@@ -416,6 +422,9 @@ export class PlayerSkier {
     this._torso = null;
     this._head = null;
     this._helmet = null;
+    this._goggles = null;
+    this._leftArm = null;
+    this._rightArm = null;
     this._leftLeg = null;
     this._rightLeg = null;
     this._leftSki = null;
@@ -1434,7 +1443,10 @@ export class PlayerSkier {
         this._leftSki.position.set(-0.09, -0.16, 0.14);
         this._rightSki.position.set(0.09, -0.16, 0.14);
       }
-      if (this._leftPole && this._rightPole) {
+      if (this._leftArm && this._rightArm) {
+        this._leftArm.rotation.set(0.3, 0, -0.1);
+        this._rightArm.rotation.set(0.3, 0, 0.1);
+      } else if (this._leftPole && this._rightPole) {
         this._leftPole.rotation.x = 0.3;
         this._rightPole.rotation.x = 0.3;
         this._leftPole.rotation.z = -0.15;
@@ -1585,12 +1597,16 @@ export class PlayerSkier {
         this._rightSki.rotation.y = plowAngle;
       }
       if (this._leftLeg && this._rightLeg) {
-        this._leftLeg.rotation.x = 0;
-        this._rightLeg.rotation.x = 0;
+        const kneeBend = 0.08 + this._tuckWeight * 0.14;
+        this._leftLeg.rotation.x = kneeBend;
+        this._rightLeg.rotation.x = kneeBend;
       }
       if (this._leftArm && this._rightArm) {
-        this._leftArm.rotation.x = 0;
-        this._rightArm.rotation.x = 0;
+        const armPitch = -0.25 - this._tuckWeight * 0.35 + this._brakeWeight * 0.18;
+        this._leftArm.rotation.x = armPitch;
+        this._rightArm.rotation.x = armPitch;
+        this._leftArm.rotation.z = -0.12 - this._brakeWeight * 0.14;
+        this._rightArm.rotation.z = 0.12 + this._brakeWeight * 0.14;
       }
     }
 
@@ -1620,21 +1636,42 @@ export class PlayerSkier {
       this._leftLeg.position.y = 0.12 + leftLift * 0.02;
       this._rightLeg.position.y = 0.12 + rightLift * 0.02;
 
-      // Update Poles plant in opposition to skis, swing dynamically
-      this._leftPole.position.z = rightVal * 0.3;
-      this._leftPole.position.y = 0.22 + rightLift * 0.04;
-      this._leftPole.rotation.x = -rightVal * 0.45;
-      this._leftPole.rotation.z = -0.2 * (1 - this._climbWeight) - 0.25 * this._climbWeight;
+      // Update Arms & Poles plant in opposition to skis
+      if (this._leftArm && this._rightArm) {
+        if (this.isClimbing) {
+          this._leftArm.rotation.x = -0.2 - rightVal * 0.5;
+          this._rightArm.rotation.x = -0.2 - leftVal * 0.5;
+        }
+        this._leftArm.position.x = -0.105 + leftVal * 0.01;
+        this._rightArm.position.x = 0.105 + leftVal * 0.01;
+        this._leftArm.position.y = (0.39 - this._tuckWeight * 0.06) - (this._kneeCompression || 0);
+        this._rightArm.position.y = (0.39 - this._tuckWeight * 0.06) - (this._kneeCompression || 0);
+      } else {
+        this._leftPole.position.z = rightVal * 0.3;
+        this._leftPole.position.y = 0.22 + rightLift * 0.04;
+        this._leftPole.rotation.x = -rightVal * 0.45;
+        this._leftPole.rotation.z = -0.2 * (1 - this._climbWeight) - 0.25 * this._climbWeight;
 
-      this._rightPole.position.z = leftVal * 0.3;
-      this._rightPole.position.y = 0.22 + leftLift * 0.04;
-      this._rightPole.rotation.x = -leftVal * 0.45;
-      this._rightPole.rotation.z = 0.2 * (1 - this._climbWeight) + 0.25 * this._climbWeight;
+        this._rightPole.position.z = leftVal * 0.3;
+        this._rightPole.position.y = 0.22 + leftLift * 0.04;
+        this._rightPole.rotation.x = -leftVal * 0.45;
+        this._rightPole.rotation.z = 0.2 * (1 - this._climbWeight) + 0.25 * this._climbWeight;
+      }
 
       // Torso & Head Bobbing & Swaying to look alive
       this._torso.position.x = leftVal * 0.01;
-      if (this._head) this._head.position.x = leftVal * 0.01;
-      if (this._helmet) this._helmet.position.x = leftVal * 0.01;
+      if (this._head) {
+        this._head.position.x = leftVal * 0.01;
+        this._head.position.y = (0.50 - this._tuckWeight * 0.08) - (this._kneeCompression || 0);
+      }
+      if (this._helmet) {
+        this._helmet.position.x = leftVal * 0.01;
+        this._helmet.position.y = (0.50 - this._tuckWeight * 0.08) - (this._kneeCompression || 0);
+      }
+      if (this._goggles) {
+        this._goggles.position.x = leftVal * 0.01;
+        this._goggles.position.y = (0.505 - this._tuckWeight * 0.08) - (this._kneeCompression || 0);
+      }
     }
 
     // Toggle Parachute visibility and animation
@@ -2286,23 +2323,47 @@ export class PlayerSkier {
     }
   }
 
-  // ---- Skier mesh builder (player-colored variant) ----
+  // ---- Skier mesh builder (detailed alpine skier) ----
   _buildSkier() {
     const group = new THREE.Group();
+    const darkGearMat = new THREE.MeshStandardMaterial({ color: 0x181a24, roughness: 0.45, metalness: 0.15 });
+    const goggleMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.12, metalness: 0.85 });
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.8 });
 
-    // Torso
-    const torso = new THREE.Mesh(
-      new THREE.BoxGeometry(0.15, 0.22, 0.1),
-      this._bodyMat
+    // Tapered alpine jacket torso group with shoulders, collar & backpack
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.y = 0.32;
+    const jacketGeo = new THREE.CylinderGeometry(0.092, 0.074, 0.22, 10);
+    jacketGeo.scale(1.0, 1.0, 0.72);
+    const jacket = new THREE.Mesh(jacketGeo, this._bodyMat);
+    jacket.castShadow = true;
+    torsoGroup.add(jacket);
+
+    // Collar / neck gaiter
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.062, 0.045, 8),
+      darkGearMat
     );
-    torso.position.y = 0.32;
-    torso.castShadow = true;
-    group.add(torso);
-    this._torso = torso;
+    collar.position.y = 0.125;
+    collar.castShadow = true;
+    torsoGroup.add(collar);
+
+    // Compact alpine ski backpack
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.15, 0.055),
+      packMat
+    );
+    pack.position.set(0, 0.015, -0.072);
+    pack.rotation.x = 0.08;
+    pack.castShadow = true;
+    torsoGroup.add(pack);
+
+    group.add(torsoGroup);
+    this._torso = torsoGroup;
 
     // Head
     const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 8, 8),
+      new THREE.SphereGeometry(0.056, 10, 10),
       this._skinMat
     );
     head.position.y = 0.5;
@@ -2310,32 +2371,75 @@ export class PlayerSkier {
     group.add(head);
     this._head = head;
 
-    // Helmet
+    // Helmet shell
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.064, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
       this._bodyMat
     );
     helmet.position.y = 0.5;
+    helmet.rotation.x = -0.1;
     helmet.castShadow = true;
     group.add(helmet);
     this._helmet = helmet;
 
-    // Legs
-    const leftLeg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.20, 0.06),
-      this._pantsMat
+    // Ski goggles band & reflective lens
+    const gogglesGroup = new THREE.Group();
+    gogglesGroup.position.y = 0.505;
+    const strap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.061, 0.061, 0.022, 12, 1, true),
+      darkGearMat
     );
-    leftLeg.position.set(-0.04, 0.12, 0);
-    leftLeg.castShadow = true;
+    gogglesGroup.add(strap);
+    const lens = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.032, 0.026),
+      goggleMat
+    );
+    lens.position.set(0, 0, 0.055);
+    gogglesGroup.add(lens);
+    group.add(gogglesGroup);
+    this._goggles = gogglesGroup;
+
+    // Legs with boots locked to bindings
+    const createLeg = (side) => {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(side * 0.062, 0.12, 0);
+
+      // Thigh / knee / shin snow pant
+      const thigh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.036, 0.030, 0.13, 8),
+        this._pantsMat
+      );
+      thigh.position.set(0, 0.06, 0.01);
+      thigh.rotation.x = -0.22;
+      thigh.castShadow = true;
+      legGroup.add(thigh);
+
+      const shin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.030, 0.026, 0.12, 8),
+        this._pantsMat
+      );
+      shin.position.set(0, -0.025, 0.015);
+      shin.rotation.x = 0.24;
+      shin.castShadow = true;
+      legGroup.add(shin);
+
+      // Ski boot locked onto ski binding
+      const boot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.048, 0.052, 0.115),
+        darkGearMat
+      );
+      boot.position.set(side * 0.024, -0.082, 0.01);
+      boot.castShadow = true;
+      legGroup.add(boot);
+
+      return legGroup;
+    };
+
+    const leftLeg = createLeg(-1);
     group.add(leftLeg);
     this._leftLeg = leftLeg;
 
-    const rightLeg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.20, 0.06),
-      this._pantsMat
-    );
-    rightLeg.position.set(0.04, 0.12, 0);
-    rightLeg.castShadow = true;
+    const rightLeg = createLeg(1);
     group.add(rightLeg);
     this._rightLeg = rightLeg;
 
@@ -2396,24 +2500,80 @@ export class PlayerSkier {
     group.add(rightSki);
     this._rightSki = rightSki;
 
-    // Poles
-    const leftPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4),
-      this._skiMat
-    );
-    leftPole.position.set(-0.18, 0.22, 0);
-    leftPole.rotation.z = -0.2;
-    group.add(leftPole);
-    this._leftPole = leftPole;
+    // Articulated arms with gloved hands holding poles + baskets
+    const createArmWithPole = (side) => {
+      const armGroup = new THREE.Group();
+      armGroup.position.set(side * 0.105, 0.39, 0.0);
 
-    const rightPole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4),
-      this._skiMat
-    );
-    rightPole.position.set(0.18, 0.22, 0);
-    rightPole.rotation.z = 0.2;
-    group.add(rightPole);
-    this._rightPole = rightPole;
+      // Upper arm
+      const upperArm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.022, 0.13, 6),
+        this._bodyMat
+      );
+      upperArm.position.set(side * 0.022, -0.055, 0.01);
+      upperArm.rotation.z = side * 0.28;
+      upperArm.rotation.x = -0.15;
+      upperArm.castShadow = true;
+      armGroup.add(upperArm);
+
+      // Forearm extending forward
+      const foreArm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.018, 0.115, 6),
+        this._bodyMat
+      );
+      foreArm.position.set(side * 0.045, -0.11, 0.055);
+      foreArm.rotation.x = -0.85;
+      foreArm.castShadow = true;
+      armGroup.add(foreArm);
+
+      // Glove
+      const glove = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024, 6, 6),
+        darkGearMat
+      );
+      glove.position.set(side * 0.048, -0.145, 0.105);
+      glove.castShadow = true;
+      armGroup.add(glove);
+
+      // Pole attached directly to the glove (never floats!)
+      const poleGroup = new THREE.Group();
+      poleGroup.position.set(side * 0.048, -0.145, 0.105);
+      poleGroup.rotation.x = 0.65;
+      poleGroup.rotation.z = side * 0.14;
+
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.009, 0.008, 0.44, 5),
+        this._skiMat
+      );
+      shaft.position.y = -0.19;
+      poleGroup.add(shaft);
+
+      const grip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.014, 0.055, 6),
+        darkGearMat
+      );
+      poleGroup.add(grip);
+
+      const basket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.008, 8),
+        darkGearMat
+      );
+      basket.position.y = -0.37;
+      poleGroup.add(basket);
+
+      armGroup.add(poleGroup);
+      return { armGroup, poleGroup };
+    };
+
+    const left = createArmWithPole(-1);
+    group.add(left.armGroup);
+    this._leftArm = left.armGroup;
+    this._leftPole = left.poleGroup;
+
+    const right = createArmWithPole(1);
+    group.add(right.armGroup);
+    this._rightArm = right.armGroup;
+    this._rightPole = right.poleGroup;
 
     group.scale.setScalar(0.8); // Slightly larger than AI skiers
     return group;
