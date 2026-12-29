@@ -16,6 +16,7 @@ import {
   transformNormalToView,
 } from "three/tsl";
 import { computeNaturalSnow } from "./snowMath.js";
+import { handleTerrainCommand } from "./TerrainWorker.js";
 
 export class Terrain {
   /**
@@ -49,21 +50,16 @@ export class Terrain {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
 
-    // Initialize Worker
-    this.worker = new Worker(new URL('./TerrainWorker.js', import.meta.url), { type: 'module' });
-    this.worker.onmessage = this._onWorkerMessage.bind(this);
-
-    // Track tool state from worker
+    // Run terrain generation/sculpting on the main thread (no Web Worker)
     this._toolState = {};
-
     this.onInitListeners = [];
 
-    this.worker.postMessage({
+    this._dispatchTerrain({
       type: 'init',
       size: this.size,
       resolution: this.resolution,
       snowPack: this.snowPack
-    });
+    }, true);
   }
 
   _createDetailNoiseTexture(size = 128) {
@@ -173,10 +169,19 @@ export class Terrain {
     this.onInitListeners.push(callback);
   }
 
-  /* ---- Worker Handling ---- */
+  /* ---- Terrain Engine Handling ---- */
 
-  _onWorkerMessage(e) {
-    const msg = e.data;
+  _dispatchTerrain(msg, deferNotify = false) {
+    handleTerrainCommand(msg, (out) => {
+      if (deferNotify) {
+        queueMicrotask(() => this._onTerrainMessage(out));
+      } else {
+        this._onTerrainMessage(out);
+      }
+    });
+  }
+
+  _onTerrainMessage(msg) {
     if (msg.heightmap) this.heightmap.set(msg.heightmap);
     if (msg.snowmap) this.snowmap.set(msg.snowmap);
     if (msg.grassmap) this.grassmap.set(msg.grassmap);
@@ -312,7 +317,7 @@ export class Terrain {
     if (snap.snowmap) this.snowmap.set(snap.snowmap);
     if (snap.grassmap) this.grassmap.set(snap.grassmap);
     
-    this.worker.postMessage({
+    this._dispatchTerrain({
       type: 'init',
       size: this.size,
       resolution: this.resolution,
@@ -325,16 +330,16 @@ export class Terrain {
 
 
   reset(seaLevel = 0) {
-    this.worker.postMessage({ type: 'reset' });
+    this._dispatchTerrain({ type: 'reset' });
   }
 
   shiftGlobalHeight(delta) {
-    this.worker.postMessage({ type: 'shiftGlobal', delta });
+    this._dispatchTerrain({ type: 'shiftGlobal', delta });
   }
 
-  /** Paint / Sculpt asynchronously via Worker */
+  /** Paint / Sculpt synchronously on main thread */
   sculpt(toolName, cx, cz, radius, strength, isStart, noiseAmount) {
-    this.worker.postMessage({
+    this._dispatchTerrain({
       type: 'sculpt',
       toolName,
       cx,
@@ -351,7 +356,7 @@ export class Terrain {
   generatePreset(presetId, seaLevel = 1, snowPack = 100) {
     this.seaLevel = seaLevel;
     this.snowPack = snowPack;
-    this.worker.postMessage({
+    this._dispatchTerrain({
       type: 'generatePreset',
       preset: presetId,
       seaLevel: this.seaLevel,
@@ -359,31 +364,31 @@ export class Terrain {
     });
   }
 
-  /** Push modified heightmap to worker to update geometry and colors */
+  /** Push modified heightmap to update geometry and colors */
   updateHeightmap() {
-    this.worker.postMessage({ type: 'updateHeightmap', heightmap: this.heightmap });
+    this._dispatchTerrain({ type: 'updateHeightmap', heightmap: this.heightmap });
   }
 
   /** Update coloring based on sea level */
   updateMesh(seaLevel = 0) {
     this.seaLevel = seaLevel;
-    this.worker.postMessage({ type: 'updateSeaLevel', seaLevel });
+    this._dispatchTerrain({ type: 'updateSeaLevel', seaLevel });
   }
 
   /** Update coloring based on snow pack density */
   updateSnowPack(snowPack = 50) {
     this.snowPack = snowPack;
-    this.worker.postMessage({ type: 'updateSnowPack', snowPack });
+    this._dispatchTerrain({ type: 'updateSnowPack', snowPack });
   }
 
   /** Capture pre-smooth baseline snapshot */
   smoothStart() {
-    this.worker.postMessage({ type: 'smoothStart' });
+    this._dispatchTerrain({ type: 'smoothStart' });
   }
 
   /** Apply global smoothing (0-100) across the whole terrain heightmap */
   smoothGlobal(value = 0) {
-    this.worker.postMessage({ type: 'smoothGlobal', value });
+    this._dispatchTerrain({ type: 'smoothGlobal', value });
   }
 
   /** Flatten a circular landing/boarding pad in local heightmap & sync with worker */
@@ -415,7 +420,7 @@ export class Terrain {
       }
     }
 
-    this.worker.postMessage({ type: 'flattenPad', wx, wz, radius });
+    this._dispatchTerrain({ type: 'flattenPad', wx, wz, radius });
     this.updateHeightmap();
   }
 }

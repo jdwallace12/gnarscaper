@@ -659,8 +659,7 @@ function computeColors(seaLevel, minX = 0, maxX = resolution - 1, minZ = 0, maxZ
 
 let baseSmoothHeightmap = null;
 
-self.onmessage = function (e) {
-  const msg = e.data;
+export function handleTerrainCommand(msg, emit) {
 
   if (msg.type === 'init') {
     baseSmoothHeightmap = null;
@@ -684,7 +683,7 @@ self.onmessage = function (e) {
     if (msg.snowPack !== undefined) currentSnowPack = msg.snowPack;
     const colors = computeColors(currentSeaLevel);
     
-    self.postMessage({
+    emit({
       type: 'init_done',
       heightmap: new Float32Array(heightmap), // copy to send back
       snowmap: new Float32Array(snowmap),
@@ -715,7 +714,7 @@ self.onmessage = function (e) {
 
       const colors = computeColors(currentSeaLevel, cx - radius, cx + radius, cz - radius, cz + radius);
       
-      self.postMessage({
+      emit({
         type: 'sculpt_done',
         heightmap: new Float32Array(heightmap),
         snowmap: new Float32Array(snowmap),
@@ -739,7 +738,7 @@ self.onmessage = function (e) {
     }
     currentColors = null;
     const colors = computeColors(currentSeaLevel);
-    self.postMessage({
+    emit({
       type: 'shift_done',
       heightmap: new Float32Array(heightmap),
       colors: colors
@@ -753,7 +752,7 @@ self.onmessage = function (e) {
     currentColors = null;
     const colors = computeColors(currentSeaLevel);
 
-    self.postMessage({
+    emit({
       type: 'reset_done',
       heightmap: new Float32Array(heightmap),
       snowmap: new Float32Array(snowmap),
@@ -764,7 +763,7 @@ self.onmessage = function (e) {
   else if (msg.type === 'updateSeaLevel') {
     currentSeaLevel = msg.seaLevel;
     const colors = computeColors(currentSeaLevel);
-    self.postMessage({
+    emit({
       type: 'colors_update',
       colors: colors
     });
@@ -773,7 +772,7 @@ self.onmessage = function (e) {
     baseSmoothHeightmap = null;
     if (msg.heightmap) heightmap.set(msg.heightmap);
     const colors = computeColors(currentSeaLevel);
-    self.postMessage({
+    emit({
       type: 'colors_update',
       colors: colors,
       heightmap: new Float32Array(heightmap)
@@ -782,7 +781,7 @@ self.onmessage = function (e) {
   else if (msg.type === 'updateSnowPack') {
     currentSnowPack = msg.snowPack;
     const colors = computeColors(currentSeaLevel);
-    self.postMessage({
+    emit({
       type: 'colors_update',
       colors: colors
     });
@@ -835,7 +834,7 @@ self.onmessage = function (e) {
 
     currentColors = null;
     const colors = computeColors(currentSeaLevel);
-    self.postMessage({
+    emit({
       type: 'smooth_done',
       heightmap: new Float32Array(heightmap),
       colors: colors
@@ -874,7 +873,7 @@ self.onmessage = function (e) {
 
       currentColors = null;
       const colors = computeColors(currentSeaLevel, minX, maxX, minZ, maxZ);
-      self.postMessage({
+      emit({
         type: 'colors_update',
         heightmap: new Float32Array(heightmap),
         colors: colors
@@ -902,7 +901,7 @@ self.onmessage = function (e) {
 
     const colors = computeColors(currentSeaLevel);
 
-    self.postMessage({
+    emit({
       type: 'preset_done',
       preset: preset,
       heightmap: new Float32Array(heightmap),
