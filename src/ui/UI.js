@@ -1111,20 +1111,27 @@ export class UI {
   }
 
   updateSkierSpeed(speed, isClimbing = false, elevation = 0) {
-    const el = document.getElementById('skier-speed');
-    if (el) {
-      // Convert to mph feel
-      el.textContent = Math.round(speed * 5.0);
+    const mph = Math.round(speed * 5.0);
+    if (this._lastHudMph !== mph) {
+      this._lastHudMph = mph;
+      if (!this._hudSpeedEl) this._hudSpeedEl = document.getElementById('skier-speed');
+      if (this._hudSpeedEl) this._hudSpeedEl.textContent = mph;
     }
-    const labelEl = document.getElementById('skier-speed-label') || document.querySelector('.skier-hud-label');
-    if (labelEl) {
-      labelEl.textContent = isClimbing ? 'CLIMBING' : 'SPEED';
-      labelEl.style.color = isClimbing ? '#ffb703' : ''; // Sleek gold color for climbing!
+    if (this._lastHudClimbing !== isClimbing) {
+      this._lastHudClimbing = isClimbing;
+      if (!this._hudLabelEl) {
+        this._hudLabelEl = document.getElementById('skier-speed-label') || document.querySelector('.skier-hud-label');
+      }
+      if (this._hudLabelEl) {
+        this._hudLabelEl.textContent = isClimbing ? 'CLIMBING' : 'SPEED';
+        this._hudLabelEl.style.color = isClimbing ? '#ffb703' : ''; // Sleek gold color for climbing!
+      }
     }
-    const elevEl = document.getElementById('skier-elevation');
-    if (elevEl) {
-      const elevFt = Math.max(0, Math.round(elevation * 10));
-      elevEl.textContent = elevFt.toLocaleString();
+    const elevFt = Math.max(0, Math.round(elevation * 10));
+    if (this._lastHudElev !== elevFt) {
+      this._lastHudElev = elevFt;
+      if (!this._hudElevEl) this._hudElevEl = document.getElementById('skier-elevation');
+      if (this._hudElevEl) this._hudElevEl.textContent = elevFt.toLocaleString();
     }
   }
 

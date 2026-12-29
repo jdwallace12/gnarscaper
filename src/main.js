@@ -1,12 +1,3 @@
-function sendLog(type, msg) {
-  fetch('http://localhost:9999', { method: 'POST', body: JSON.stringify({type, msg}) }).catch(e=>e);
-}
-const oldLog = console.log;
-const oldError = console.error;
-console.log = (...args) => { oldLog(...args); sendLog('log', args.join(' ')); };
-console.error = (...args) => { oldError(...args); sendLog('error', args.join(' ')); };
-window.onerror = (msg, url, line) => { sendLog('uncaught', `${msg} at ${line}`); };
-
 import * as THREE from 'three/webgpu';
 import { SceneManager } from './engine/SceneManager.js';
 import { Terrain } from './engine/Terrain.js';
@@ -736,6 +727,10 @@ canvas.addEventListener('touchcancel', handleInteractEnd);
 // ---- Render loop ----
 const PHYSICS_DT = 1 / 60; // Optimized 60Hz physics timestep
 let physicsAccumulator = 0;
+const aimRaycaster = new THREE.Raycaster();
+const aimNDC = new THREE.Vector2(0, 0);
+const tourCamPos = new THREE.Vector3();
+const tourLookTarget = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -743,9 +738,8 @@ function animate() {
 
   // --- Chairlift Interactions ---
   if (isSkierMode && playerSkier.active && playerSkier.state === 'riding') {
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(0, 0), scene.camera);
-    const intersects = raycaster.intersectObject(terrain.mesh);
+    aimRaycaster.setFromCamera(aimNDC, scene.camera);
+    const intersects = aimRaycaster.intersectObject(terrain.mesh);
     
     if (intersects.length > 0) {
       aimCursor.visible = true;
@@ -856,8 +850,8 @@ function animate() {
     const lookX = cx + Math.cos(angle + 0.4) * 30;
     const lookZ = cz + Math.sin(angle + 0.4) * 30;
     const smoothGlide = 1 - Math.pow(0.1, dt); 
-    scene.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), smoothGlide);
-    scene.controls.target.lerp(new THREE.Vector3(lookX, seaLevel + 5, lookZ), smoothGlide);
+    scene.camera.position.lerp(tourCamPos.set(camX, camY, camZ), smoothGlide);
+    scene.controls.target.lerp(tourLookTarget.set(lookX, seaLevel + 5, lookZ), smoothGlide);
     scene.camera.lookAt(scene.controls.target); 
   }
 
@@ -875,16 +869,18 @@ function animate() {
     }
   }
 
-  const modified = brush.update(seaLevel);
-  if (modified) {
-    water.updateDepthMap();
-    if (brush.intersectionPoint) {
-      const worldRadius = (brush.radius / terrain.resolution) * terrain.size;
-      trees.updatePositions(seaLevel, brush.intersectionPoint.x, brush.intersectionPoint.z, worldRadius);
-      boulders.updatePositions(seaLevel, brush.intersectionPoint.x, brush.intersectionPoint.z, worldRadius);
-    } else {
-      trees.updatePositions(seaLevel);
-      boulders.updatePositions(seaLevel);
+  if (!isSkierMode) {
+    const modified = brush.update(seaLevel);
+    if (modified) {
+      water.updateDepthMap();
+      if (brush.intersectionPoint) {
+        const worldRadius = (brush.radius / terrain.resolution) * terrain.size;
+        trees.updatePositions(seaLevel, brush.intersectionPoint.x, brush.intersectionPoint.z, worldRadius);
+        boulders.updatePositions(seaLevel, brush.intersectionPoint.x, brush.intersectionPoint.z, worldRadius);
+      } else {
+        trees.updatePositions(seaLevel);
+        boulders.updatePositions(seaLevel);
+      }
     }
   }
 

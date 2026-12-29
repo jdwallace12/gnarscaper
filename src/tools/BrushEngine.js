@@ -46,6 +46,12 @@ export class BrushEngine {
   }
 
   _updateRaycaster() {
+    if (!this.enabled) {
+      this.cursorMesh.visible = false;
+      this.intersectionPoint = null;
+      return;
+    }
+
     if (!this._lastMouse) this._lastMouse = new THREE.Vector2(9999, 9999);
     if (!this._lastCamPos) this._lastCamPos = new THREE.Vector3();
     if (!this._lastCamRot) this._lastCamRot = new THREE.Euler();

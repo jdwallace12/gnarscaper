@@ -48,7 +48,7 @@ export class Skiers {
     // Track map to allow skiers to seek fresh snow
     this.trackMap = new Uint8Array(terrain.resolution * terrain.resolution);
     
-    // Shared snow powder particle pool for all NPCs
+    // Shared snow powder particle pool for all NPCs (single InstancedMesh)
     this._snowMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
@@ -59,6 +59,15 @@ export class Skiers {
     this._snowGeo = new THREE.IcosahedronGeometry(0.3, 0);
     this._snowPool = [];
     this._snowPoolSize = 600;
+    this._snowCursor = 0;
+    this._snowIM = new THREE.InstancedMesh(this._snowGeo, this._snowMat, this._snowPoolSize);
+    this._snowIM.castShadow = false;
+    this._snowIM.receiveShadow = false;
+    this._snowIM.frustumCulled = false;
+    this._snowIM.count = 0;
+    this.group.add(this._snowIM);
+    this._particleDummy = new THREE.Object3D();
+    this._trackDecayTimer = 0;
     this._trailsVisible = true;
 
     // Shared dual ski carving material matching player skier (cool crisp shadow groove)
@@ -177,17 +186,26 @@ export class Skiers {
     const friction = 0.97; // Increased base drag (was 0.98)
     const minSpeed = 0.001;
     this._chairlifts = chairlifts;
+    if (this.skiers.length === 0) {
+      if (this._snowIM.count > 0) this._snowIM.count = 0;
+      if (this.skierIM.count > 0) this.skierIM.count = 0;
+      return;
+    }
+
     const seaLevel = water ? water.seaLevel : -1;
     const res = this.terrain.resolution;
     const size = this.terrain.size;
     const half = size / 2;
 
-    // Decay the track map over time to represent snow refilling or tracks fading
-    // We decay a random subset of cells to amortize the cost across frames
-    const decayCount = Math.floor(this.trackMap.length / 30);
-    for (let i = 0; i < decayCount; i++) {
-       const idx = Math.floor(Math.random() * this.trackMap.length);
-       if (this.trackMap[idx] > 0) this.trackMap[idx]--;
+    // Throttle trackMap decay to ~10x/sec instead of 60x/sec
+    this._trackDecayTimer += dt;
+    if (this._trackDecayTimer >= 0.1) {
+      this._trackDecayTimer = 0;
+      const decayCount = Math.floor(this.trackMap.length / 10);
+      for (let i = 0; i < decayCount; i++) {
+        const idx = Math.floor(Math.random() * this.trackMap.length);
+        if (this.trackMap[idx] > 0) this.trackMap[idx]--;
+      }
     }
 
     this._updateSpatialHash();
@@ -1196,10 +1214,8 @@ export class Skiers {
     this.skierIM.count = 0;
     if (this.trackMap) this.trackMap.fill(0);
     
-    for (const p of this._snowPool) {
-      this.group.remove(p.mesh);
-    }
-    this._snowPool = [];
+    for (const p of this._snowPool) p.active = false;
+    this._snowIM.count = 0;
   }
 
   /**
@@ -1215,6 +1231,7 @@ export class Skiers {
     const arr = posAttr.array;
 
     let needsUpload = false;
+    let didFullOrShiftUpload = false;
 
     if (activeLength === 0) {
       if (s._syncedLength !== s._syncedStartIndex) {
@@ -1232,14 +1249,19 @@ export class Skiers {
         const overlapLen = Math.min(activeLength, prevActiveLen - shift);
         if (shift > 0 && overlapLen > 0) {
           arr.copyWithin(0, shift, shift + overlapLen);
+          didFullOrShiftUpload = true;
         }
         for (let j = overlapLen; j < activeLength; j++) {
           arr[j] = s.trailPoints[start + j];
+        }
+        if (!didFullOrShiftUpload && activeLength > overlapLen) {
+          posAttr.addUpdateRange(overlapLen, activeLength - overlapLen);
         }
       } else {
         for (let j = 0; j < activeLength; j++) {
           arr[j] = s.trailPoints[start + j];
         }
+        didFullOrShiftUpload = true;
       }
       s._syncedStartIndex = start;
       s._syncedLength = targetEnd;
@@ -1262,10 +1284,16 @@ export class Skiers {
           }
         }
       }
-      if (didSink) needsUpload = true;
+      if (didSink) {
+        needsUpload = true;
+        didFullOrShiftUpload = true;
+      }
     }
 
     if (needsUpload) {
+      if (didFullOrShiftUpload) {
+        posAttr.clearUpdateRanges();
+      }
       posAttr.needsUpdate = true;
     }
   }
@@ -1345,23 +1373,18 @@ export class Skiers {
     for (const p of this._snowPool) {
       if (!p.active) {
         p.active = true;
-        p.mesh.visible = true;
         return p;
       }
     }
     if (this._snowPool.length < this._snowPoolSize) {
-      const mesh = new THREE.Mesh(this._snowGeo, this._snowMat.clone());
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      this.group.add(mesh);
-      const p = { mesh, active: true, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0, baseScale: 1 };
+      const p = { active: true, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0, baseScale: 1 };
       this._snowPool.push(p);
       return p;
     }
-    // Pool full, steal oldest
-    const oldest = this._snowPool[0];
+    // Pool full, overwrite round-robin
+    const oldest = this._snowPool[this._snowCursor];
+    this._snowCursor = (this._snowCursor + 1) % this._snowPoolSize;
     oldest.active = true;
-    oldest.mesh.visible = true;
     return oldest;
   }
 
@@ -1374,11 +1397,9 @@ export class Skiers {
     const sinH = Math.sin(heading);
     const cosH = Math.cos(heading);
     
-    p.mesh.position.set(
-      s.wx + cosH * sideOffset + sinH * fwdOffset,
-      snowY + 0.1 + Math.random() * 0.2,
-      s.wz - sinH * sideOffset + cosH * fwdOffset
-    );
+    p.x = s.wx + cosH * sideOffset + sinH * fwdOffset;
+    p.y = snowY + 0.1 + Math.random() * 0.2;
+    p.z = s.wz - sinH * sideOffset + cosH * fwdOffset;
     
     const turnIntensity = Math.abs(Math.sin(s.carvePhase || 0));
     const turnInfluence = turnIntensity * 0.4; 
@@ -1393,43 +1414,54 @@ export class Skiers {
     p.life = 0;
     p.maxLife = 0.6 + Math.random() * 0.5;
     p.baseScale = 0.3 + Math.random() * 0.7;
-    p.mesh.scale.setScalar(p.baseScale);
-    p.mesh.material.opacity = 0.35;
-    p.mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    p.rx = Math.random() * Math.PI;
+    p.ry = Math.random() * Math.PI;
+    p.rz = Math.random() * Math.PI;
   }
 
   _updateSnowParticles(dt) {
     const gravity = 3.0;
+    const dummy = this._particleDummy;
+    let imCount = 0;
     for (const p of this._snowPool) {
       if (!p.active) continue;
       
       p.life += dt;
       if (p.life >= p.maxLife) {
         p.active = false;
-        p.mesh.visible = false;
         continue;
       }
       
       p.vx *= 0.95;
       p.vz *= 0.95;
       p.vy -= gravity * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
-      p.mesh.rotation.y += 0.5 * dt;
-      p.mesh.rotation.z += 0.5 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.ry += 0.5 * dt;
+      p.rz += 0.5 * dt;
       
-      const terrainH = this.terrain.getInterpolatedHeight(p.mesh.position.x, p.mesh.position.z);
-      if (p.mesh.position.y < terrainH) {
-        p.mesh.position.y = terrainH;
+      const terrainH = this.terrain.getInterpolatedHeight(p.x, p.z);
+      if (p.y < terrainH) {
+        p.y = terrainH;
         p.vy = 0;
         p.vx *= 0.5;
         p.vz *= 0.5;
       }
       
       const t = p.life / p.maxLife;
-      p.mesh.material.opacity = 0.35 * (1 - t);
-      p.mesh.scale.setScalar(p.baseScale * (1.0 + t * 1.5));
+      const s = p.baseScale * (1.0 + t * 1.5) * (1.0 - t);
+      if (s > 0.01) {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(p.rx, p.ry, p.rz);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        this._snowIM.setMatrixAt(imCount++, dummy.matrix);
+      }
+    }
+    this._snowIM.count = imCount;
+    if (imCount > 0) {
+      this._snowIM.instanceMatrix.needsUpdate = true;
     }
   }
 }

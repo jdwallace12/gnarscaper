@@ -369,6 +369,12 @@ export class Clouds {
     const activeParticles = Math.round(1500 + coverage * (this.particleCount - 1500));
     this.geometry.setDrawRange(0, activeParticles);
 
+    if (!this._particleGroundY || this._particleGroundY.length !== activeParticles) {
+      this._particleGroundY = new Float32Array(this.particleCount);
+      this._particleGroundY.fill(-9999);
+    }
+    this._groundCheckTick = ((this._groundCheckTick || 0) + 1) & 3;
+
     for (let i = 0; i < activeParticles; i++) {
       const sysId = this.systemIndices[i];
       const sys = this.cloudSystems[sysId] || this.cloudSystems[0];
@@ -376,18 +382,24 @@ export class Clouds {
       const swayX = Math.sin(this.time * 2.2 + i * 0.3) * 0.7;
       const swayZ = Math.cos(this.time * 2.2 + i * 0.3) * 0.7;
 
-      positions[i * 3] += (velocities[i * 3] + windX * 0.4 + swayX) * dt;
-      positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
-      positions[i * 3 + 2] += (velocities[i * 3 + 2] + windZ * 0.4 + swayZ) * dt;
+      const idx3 = i * 3;
+      positions[idx3] += (velocities[idx3] + windX * 0.4 + swayX) * dt;
+      positions[idx3 + 1] += velocities[idx3 + 1] * dt;
+      positions[idx3 + 2] += (velocities[idx3 + 2] + windZ * 0.4 + swayZ) * dt;
 
-      const groundH = this.terrain.getInterpolatedHeight(positions[i * 3], positions[i * 3 + 2]) || 0;
-      if (positions[i * 3 + 1] < groundH || positions[i * 3 + 1] < sys.y - 45) {
+      // Amortize terrain height sampling across 4 frames (only 25% sampled per frame)
+      if ((i & 3) === this._groundCheckTick || this._particleGroundY[i] === -9999) {
+        this._particleGroundY[i] = this.terrain.getInterpolatedHeight(positions[idx3], positions[idx3 + 2]) || 0;
+      }
+      const groundH = this._particleGroundY[i];
+      if (positions[idx3 + 1] < groundH || positions[idx3 + 1] < sys.y - 45) {
         const rOffset = (Math.random() - Math.random()) * sys.radius * 0.95;
         const ang = Math.random() * Math.PI * 2;
 
-        positions[i * 3] = sys.x + Math.cos(ang) * rOffset;
-        positions[i * 3 + 1] = sys.y - Math.random() * 4;
-        positions[i * 3 + 2] = sys.z + Math.sin(ang) * rOffset;
+        positions[idx3] = sys.x + Math.cos(ang) * rOffset;
+        positions[idx3 + 1] = sys.y - Math.random() * 4;
+        positions[idx3 + 2] = sys.z + Math.sin(ang) * rOffset;
+        this._particleGroundY[i] = this.terrain.getInterpolatedHeight(positions[idx3], positions[idx3 + 2]) || 0;
       }
     }
     this.geometry.attributes.position.needsUpdate = true;

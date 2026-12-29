@@ -1,8 +1,15 @@
 import * as THREE from 'three/webgpu';
+import {
+  uniform,
+  attribute,
+  positionGeometry,
+  vec3,
+  float,
+  mod,
+} from 'three/tsl';
 
 /**
- * Snow particle system.
- * Falling back to a standard material temporarily to verify rendering.
+ * GPU-animated snow particle system.
  */
 export class Snow {
   constructor(size = 400) {
@@ -27,14 +34,19 @@ export class Snow {
     
     this.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.geometry.setAttribute('velocity', new THREE.BufferAttribute(velocities, 3));
-    
-    this.material = new THREE.PointsMaterial({
+
+    this._uTime = uniform(0);
+    const vel = attribute('velocity', 'vec3');
+    const wrappedY = mod(positionGeometry.y.add(vel.y.mul(this._uTime)).add(10.0), float(110.0)).sub(10.0);
+
+    this.material = new THREE.PointsNodeMaterial({
         color: 0xffffff,
         size: 0.6,
         transparent: true,
         opacity: 0.8,
         sizeAttenuation: true
     });
+    this.material.positionNode = vec3(positionGeometry.x, wrappedY, positionGeometry.z);
 
     this.mesh = new THREE.Points(this.geometry, this.material);
     this.group.add(this.mesh);
@@ -50,16 +62,6 @@ export class Snow {
 
   update(dt) {
     if (!this.isSnowing) return;
-    
-    const positions = this.geometry.attributes.position.array;
-    const velocities = this.geometry.attributes.velocity.array;
-    
-    for (let i = 0; i < this.particleCount; i++) {
-      positions[i * 3 + 1] += velocities[i * 3 + 1] * dt;
-      if (positions[i * 3 + 1] < -10) {
-        positions[i * 3 + 1] = 100;
-      }
-    }
-    this.geometry.attributes.position.needsUpdate = true;
+    this._uTime.value += dt;
   }
 }

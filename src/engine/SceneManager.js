@@ -20,7 +20,7 @@ export class SceneManager {
       // This is unlikely in r183 but good for safety
     }
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -516,8 +516,8 @@ export class SceneManager {
     const sun = new THREE.DirectionalLight(0xfff1df, 2.4);
     sun.position.set(100, 140, 80);
     sun.castShadow = true;
-    sun.shadow.mapSize.width = 2048;
-    sun.shadow.mapSize.height = 2048;
+    sun.shadow.mapSize.width = 1024;
+    sun.shadow.mapSize.height = 1024;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 2600;
     sun.shadow.camera.left = -240;

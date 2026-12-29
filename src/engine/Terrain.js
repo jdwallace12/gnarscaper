@@ -5,8 +5,8 @@ import {
   normalLocal,
   cameraPosition,
   vertexColor,
-  mx_noise_vec3,
-  mx_noise_float,
+  texture,
+  vec2,
   vec3,
   float,
   smoothstep,
@@ -66,6 +66,64 @@ export class Terrain {
     });
   }
 
+  _createDetailNoiseTexture(size = 128) {
+    // Seamless periodic value noise helper (exact wrap at period P)
+    const hash2 = (x, y, seed) => {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+      n = (n ^ (n >>> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    };
+    const tileNoise = (u, v, period, seed) => {
+      const fx = u * period;
+      const fy = v * period;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx);
+      const sy = ty * ty * (3 - 2 * ty);
+      const ix0 = ((x0 % period) + period) % period;
+      const iy0 = ((y0 % period) + period) % period;
+      const ix1 = (ix0 + 1) % period;
+      const iy1 = (iy0 + 1) % period;
+      const a = hash2(ix0, iy0, seed);
+      const b = hash2(ix1, iy0, seed);
+      const c = hash2(ix0, iy1, seed);
+      const d = hash2(ix1, iy1, seed);
+      return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+    };
+
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        // R, G, B: smooth tileable noise channels for normal perturbation
+        const nx = tileNoise(u, v, 8, 11) * 0.65 + tileNoise(u, v, 16, 23) * 0.35;
+        const ny = tileNoise(u, v, 8, 37) * 0.65 + tileNoise(u, v, 16, 53) * 0.35;
+        const nz = tileNoise(u, v, 8, 71) * 0.65 + tileNoise(u, v, 16, 89) * 0.35;
+        // A: higher-frequency grain & sparkle channel
+        const grain = tileNoise(u, v, 24, 101) * 0.6 + tileNoise(u, v, 48, 131) * 0.4;
+
+        const idx = (y * size + x) * 4;
+        data[idx + 0] = Math.round(nx * 255);
+        data[idx + 1] = Math.round(ny * 255);
+        data[idx + 2] = Math.round(nz * 255);
+        data[idx + 3] = Math.round(grain * 255);
+      }
+    }
+
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   _createTerrainMaterial() {
     const vPos = varying(positionGeometry, "vTerrainPos");
     const vLocalN = varying(normalLocal, "vTerrainN");
@@ -79,18 +137,23 @@ export class Terrain {
     const camDist = cameraPosition.sub(vPos).length();
     const detailFade = float(1.0).sub(smoothstep(45.0, 220.0, camDist));
 
-    // Triplanar 3D procedural normal detail: craggy granite on rock vs. wind sastrugi & crystal grain on snow
-    const rockNoise = mx_noise_vec3(vPos.mul(0.38))
-      .add(mx_noise_vec3(vPos.mul(1.35)).mul(0.45));
-    const snowNoise = mx_noise_vec3(vec3(vPos.x.mul(0.26), vPos.y.mul(0.26), vPos.z.mul(0.52)))
-      .add(mx_noise_vec3(vPos.mul(2.1)).mul(0.35));
+    // Pre-baked seamless RGBA noise texture replaces 6 expensive 3D procedural noise evaluations per pixel
+    this._detailTex = this._createDetailNoiseTexture(128);
+    const baseSample = texture(this._detailTex, vPos.xz.mul(0.05));
+    const snowSample = texture(this._detailTex, vec2(vPos.x.mul(0.032), vPos.z.mul(0.064)));
+    const fineSample = texture(this._detailTex, vPos.xz.mul(0.16));
+
+    const rockNoise = baseSample.rgb.mul(2.0).sub(1.0)
+      .add(fineSample.rgb.mul(2.0).sub(1.0).mul(0.45));
+    const snowNoise = snowSample.rgb.mul(2.0).sub(1.0)
+      .add(fineSample.rgb.mul(2.0).sub(1.0).mul(0.35));
 
     const detailVec = mix(rockNoise.mul(0.20), snowNoise.mul(0.06), snowMask).mul(detailFade);
     const perturbedLocalN = vLocalN.add(detailVec).normalize();
 
     // Mineral micro-grain on rock/grass + subtle sunlit crystal facet sparkle on snow
-    const mineralGrain = mx_noise_float(vPos.mul(0.65));
-    const snowSparkle = smoothstep(0.24, 0.56, mx_noise_float(vPos.mul(4.8)));
+    const mineralGrain = fineSample.a.mul(2.0).sub(1.0);
+    const snowSparkle = smoothstep(0.62, 0.78, fineSample.a);
     const rockColor = clamp(vCol.mul(float(1.0).add(mineralGrain.mul(0.14).mul(detailFade))), 0.0, 1.0);
     const snowColor = clamp(vCol.add(snowSparkle.mul(0.035).mul(detailFade)), 0.0, 1.0);
 

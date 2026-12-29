@@ -92,8 +92,7 @@ export class PlayerSkier {
     // Dual Ski Carving Trails (clean crisp powder blue shadow grooves)
     this._trailMat = new THREE.LineBasicMaterial({ color: 0x4a7298, transparent: true, opacity: 0.9 });
     this._maxTrailVerts = 40000;
-    this._leftTrailPoints = [];
-    this._rightTrailPoints = [];
+    this._trailVertCount = 0;
     this._lastLeftPoint = null;
     this._lastRightPoint = null;
     this._trailsVisible = true;
@@ -118,7 +117,7 @@ export class PlayerSkier {
     this._skinMat = new THREE.MeshStandardMaterial({ color: 0xf4d4b0, roughness: 0.8 });
     this._skiMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.3, metalness: 0.2 }); // Yellow skis
 
-    // Water splash particles
+    // Water splash particles (single InstancedMesh, 1 draw call)
     this.seaLevel = -1;
     this._splashParticles = [];
     this._splashMat = new THREE.MeshStandardMaterial({
@@ -132,8 +131,16 @@ export class PlayerSkier {
     this._splashPool = [];
     this._splashPoolSize = 80;
     this._splashTimer = 0;
+    this._splashCursor = 0;
+    this._splashIM = new THREE.InstancedMesh(this._splashGeo, this._splashMat, this._splashPoolSize);
+    this._splashIM.castShadow = false;
+    this._splashIM.receiveShadow = false;
+    this._splashIM.frustumCulled = false;
+    this._splashIM.count = 0;
+    this.group.add(this._splashIM);
     
-    // Snow powder particles (low translucent powder haze)
+    // Snow powder particles (single InstancedMesh, 1 draw call)
+    this._snowGeo = new THREE.IcosahedronGeometry(0.12, 0);
     this._snowMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
@@ -144,6 +151,15 @@ export class PlayerSkier {
     this._snowPool = [];
     this._snowPoolSize = 200;
     this._snowTimer = 0;
+    this._snowCursor = 0;
+    this._snowIM = new THREE.InstancedMesh(this._snowGeo, this._snowMat, this._snowPoolSize);
+    this._snowIM.castShadow = false;
+    this._snowIM.receiveShadow = false;
+    this._snowIM.frustumCulled = false;
+    this._snowIM.count = 0;
+    this.group.add(this._snowIM);
+
+    this._particleDummy = new THREE.Object3D();
 
     this._onWater = false;
     this.water = null; // Reference to Water instance for wave surfing
@@ -434,18 +450,14 @@ export class PlayerSkier {
     this._lastLeftPoint = null;
     this._lastRightPoint = null;
 
-    // Clean up splash particles
-    for (const p of this._splashPool) {
-      this.group.remove(p.mesh);
-    }
-    this._splashPool = [];
+    // Reset splash particles
+    for (const p of this._splashPool) p.active = false;
+    this._splashIM.count = 0;
     this._splashParticles = [];
     
-    // Clean up snow particles
-    for (const p of this._snowPool) {
-      this.group.remove(p.mesh);
-    }
-    this._snowPool = [];
+    // Reset snow particles
+    for (const p of this._snowPool) p.active = false;
+    this._snowIM.count = 0;
     
     this._onWater = false;
   }
@@ -1691,14 +1703,39 @@ export class PlayerSkier {
       this._lastRightPoint = { x: rx, y: rightTrackY, z: rz };
     }
 
-    if (shouldAddSegment) {
-      const ltp = this._leftTrailPoints;
-      const rtp = this._rightTrailPoints;
+    if (shouldAddSegment && this._leftTrail && this._rightTrail) {
       const maxTrailVerts = this._maxTrailVerts || 40000;
+      const lPosAttr = this._leftTrail.geometry.attributes.position;
+      const rPosAttr = this._rightTrail.geometry.attributes.position;
+      const lArr = lPosAttr.array;
+      const rArr = rPosAttr.array;
+      let didShift = false;
 
-      // Push line segment (from previous point to current point)
-      ltp.push(this._lastLeftPoint.x, this._lastLeftPoint.y, this._lastLeftPoint.z, lx, leftTrackY, lz);
-      rtp.push(this._lastRightPoint.x, this._lastRightPoint.y, this._lastRightPoint.z, rx, rightTrackY, rz);
+      // Batch-shift in place when buffer is full so shifts stay rare
+      if (this._trailVertCount + 2 > maxTrailVerts) {
+        const dropVerts = 2000;
+        const dropFloats = dropVerts * 3;
+        const keepFloats = (this._trailVertCount - dropVerts) * 3;
+        lArr.copyWithin(0, dropFloats, dropFloats + keepFloats);
+        rArr.copyWithin(0, dropFloats, dropFloats + keepFloats);
+        this._trailVertCount -= dropVerts;
+        didShift = true;
+      }
+
+      const offset = this._trailVertCount * 3;
+      lArr[offset + 0] = this._lastLeftPoint.x;
+      lArr[offset + 1] = this._lastLeftPoint.y;
+      lArr[offset + 2] = this._lastLeftPoint.z;
+      lArr[offset + 3] = lx;
+      lArr[offset + 4] = leftTrackY;
+      lArr[offset + 5] = lz;
+
+      rArr[offset + 0] = this._lastRightPoint.x;
+      rArr[offset + 1] = this._lastRightPoint.y;
+      rArr[offset + 2] = this._lastRightPoint.z;
+      rArr[offset + 3] = rx;
+      rArr[offset + 4] = rightTrackY;
+      rArr[offset + 5] = rz;
 
       this._lastLeftPoint.x = lx;
       this._lastLeftPoint.y = leftTrackY;
@@ -1708,24 +1745,19 @@ export class PlayerSkier {
       this._lastRightPoint.y = rightTrackY;
       this._lastRightPoint.z = rz;
 
-      if (ltp.length > maxTrailVerts * 3) {
-        this._leftTrailPoints = ltp.slice(ltp.length - maxTrailVerts * 3);
-        this._rightTrailPoints = rtp.slice(rtp.length - maxTrailVerts * 3);
-      }
+      this._trailVertCount += 2;
 
-      if (this._leftTrail && this._rightTrail) {
-        const lPosAttr = this._leftTrail.geometry.attributes.position;
-        const lCount = this._leftTrailPoints.length;
-        lPosAttr.array.set(this._leftTrailPoints);
-        lPosAttr.needsUpdate = true;
-        this._leftTrail.geometry.setDrawRange(0, lCount / 3);
-
-        const rPosAttr = this._rightTrail.geometry.attributes.position;
-        const rCount = this._rightTrailPoints.length;
-        rPosAttr.array.set(this._rightTrailPoints);
-        rPosAttr.needsUpdate = true;
-        this._rightTrail.geometry.setDrawRange(0, rCount / 3);
+      if (didShift) {
+        lPosAttr.clearUpdateRanges();
+        rPosAttr.clearUpdateRanges();
+      } else {
+        lPosAttr.addUpdateRange(offset, 6);
+        rPosAttr.addUpdateRange(offset, 6);
       }
+      lPosAttr.needsUpdate = true;
+      rPosAttr.needsUpdate = true;
+      this._leftTrail.geometry.setDrawRange(0, this._trailVertCount);
+      this._rightTrail.geometry.setDrawRange(0, this._trailVertCount);
     }
   }
 
@@ -2060,28 +2092,21 @@ export class PlayerSkier {
 
   /** Get or create a splash particle from the pool */
   _getSplashParticle() {
-    // Reuse an inactive particle
     for (const p of this._splashPool) {
       if (!p.active) {
         p.active = true;
-        p.mesh.visible = true;
         return p;
       }
     }
-    // Create a new one if pool not full
     if (this._splashPool.length < this._splashPoolSize) {
-      const mesh = new THREE.Mesh(this._splashGeo, this._splashMat.clone());
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      this.group.add(mesh);
-      const p = { mesh, active: true, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0 };
+      const p = { active: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, scale: 1, life: 0, maxLife: 0 };
       this._splashPool.push(p);
       return p;
     }
-    // Pool full, steal the oldest
-    const oldest = this._splashPool[0];
+    // Pool full, overwrite round-robin
+    const oldest = this._splashPool[this._splashCursor];
+    this._splashCursor = (this._splashCursor + 1) % this._splashPoolSize;
     oldest.active = true;
-    oldest.mesh.visible = true;
     return oldest;
   }
 
@@ -2095,11 +2120,9 @@ export class PlayerSkier {
     const sinH = Math.sin(this.heading);
     const cosH = Math.cos(this.heading);
     
-    p.mesh.position.set(
-      wx + cosH * sideOffset + sinH * fwdOffset,
-      waterY + 0.05 + Math.random() * 0.1,
-      wz - sinH * sideOffset + cosH * fwdOffset
-    );
+    p.x = wx + cosH * sideOffset + sinH * fwdOffset;
+    p.y = waterY + 0.05 + Math.random() * 0.1;
+    p.z = wz - sinH * sideOffset + cosH * fwdOffset;
     
     // Spray outward and upward — velocity based on skier speed
     const speedFactor = Math.min(this.speed * 0.15, 2.5);
@@ -2112,48 +2135,50 @@ export class PlayerSkier {
     
     p.life = 0;
     p.maxLife = 0.4 + Math.random() * 0.4; // 0.4–0.8 seconds
-    
-    // Randomize size
-    const scale = 0.4 + Math.random() * 1.0;
-    p.mesh.scale.setScalar(scale);
+    p.scale = 0.4 + Math.random() * 1.0;
   }
 
   /** Animate all active splash particles */
   _updateSplashParticles(dt) {
     const gravity = 12.0;
+    const dummy = this._particleDummy;
+    let imCount = 0;
     for (const p of this._splashPool) {
       if (!p.active) continue;
       
       p.life += dt;
       if (p.life >= p.maxLife) {
         p.active = false;
-        p.mesh.visible = false;
         continue;
       }
       
       // Physics
       p.vy -= gravity * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
       
       // Don't go below water level
-      if (p.mesh.position.y < this.seaLevel) {
-        p.mesh.position.y = this.seaLevel;
+      if (p.y < this.seaLevel) {
+        p.y = this.seaLevel;
         p.vy = 0;
         p.vx *= 0.8;
         p.vz *= 0.8;
       }
       
-      // Fade out
       const t = p.life / p.maxLife;
-      p.mesh.material.opacity = 0.7 * (1 - t * t); // Quadratic fade
-      
-      // Shrink slightly at end of life
-      if (t > 0.6) {
-        const shrink = 1 - (t - 0.6) / 0.4;
-        p.mesh.scale.setScalar(p.mesh.scale.x * (0.95 + shrink * 0.05));
+      const s = p.scale * (1.0 - t * t);
+      if (s > 0.01) {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        this._splashIM.setMatrixAt(imCount++, dummy.matrix);
       }
+    }
+    this._splashIM.count = imCount;
+    if (imCount > 0) {
+      this._splashIM.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -2161,30 +2186,21 @@ export class PlayerSkier {
 
   /** Get or create a snow particle from the pool */
   _getSnowParticle() {
-    // Reuse an inactive particle
     for (const p of this._snowPool) {
       if (!p.active) {
         p.active = true;
-        p.mesh.visible = true;
         return p;
       }
     }
-    // Create a new one if pool not full
     if (this._snowPool.length < this._snowPoolSize) {
-      // Small, delicate geometry for realistic low powder spray
-      const geo = new THREE.IcosahedronGeometry(0.12, 0);
-      const mesh = new THREE.Mesh(geo, this._snowMat.clone());
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      this.group.add(mesh);
-      const p = { mesh, active: true, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0, baseScale: 1 };
+      const p = { active: true, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0, baseScale: 1 };
       this._snowPool.push(p);
       return p;
     }
-    // Pool full, steal the oldest
-    const oldest = this._snowPool[0];
+    // Pool full, overwrite round-robin
+    const oldest = this._snowPool[this._snowCursor];
+    this._snowCursor = (this._snowCursor + 1) % this._snowPoolSize;
     oldest.active = true;
-    oldest.mesh.visible = true;
     return oldest;
   }
 
@@ -2199,11 +2215,9 @@ export class PlayerSkier {
     const sideOffset = (Math.random() - 0.5) * 0.4;
     const tailDist = 0.3 + Math.random() * 0.3; // behind boots/skis
     
-    p.mesh.position.set(
-      wx - sinH * tailDist + cosH * sideOffset,
-      snowY + 0.03 + Math.random() * 0.08,
-      wz - cosH * tailDist - sinH * sideOffset
-    );
+    p.x = wx - sinH * tailDist + cosH * sideOffset;
+    p.y = snowY + 0.03 + Math.random() * 0.08;
+    p.z = wz - cosH * tailDist - sinH * sideOffset;
     
     // Low upward float (hugs snow level)
     p.vy = 0.10 + Math.random() * 0.28 + Math.abs(this.angularVelocity || 0) * 0.35;
@@ -2218,24 +2232,23 @@ export class PlayerSkier {
     
     p.life = 0;
     p.maxLife = 0.32 + Math.random() * 0.28; // 0.32–0.60 seconds for soft floating wake
-    
     p.baseScale = 0.18 + Math.random() * 0.25;
-    p.mesh.scale.setScalar(p.baseScale);
-    p.mesh.material.opacity = 0.16; // Soft, translucent haze
-    
-    p.mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    p.rx = Math.random() * Math.PI;
+    p.ry = Math.random() * Math.PI;
+    p.rz = Math.random() * Math.PI;
   }
 
   /** Animate all active snow particles */
   _updateSnowParticles(dt) {
     const gravity = 1.2; // Very gentle downward settle
+    const dummy = this._particleDummy;
+    let imCount = 0;
     for (const p of this._snowPool) {
       if (!p.active) continue;
       
       p.life += dt;
       if (p.life >= p.maxLife) {
         p.active = false;
-        p.mesh.visible = false;
         continue;
       }
       
@@ -2245,24 +2258,31 @@ export class PlayerSkier {
       
       // Physics: soft upward floating that gently settles
       p.vy -= gravity * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
       
-      const terrainH = this.terrain.getInterpolatedHeight(p.mesh.position.x, p.mesh.position.z);
-      if (p.mesh.position.y < terrainH) {
-        p.mesh.position.y = terrainH;
+      const terrainH = this.terrain.getInterpolatedHeight(p.x, p.z);
+      if (p.y < terrainH) {
+        p.y = terrainH;
         p.vy = 0;
         p.vx *= 0.4;
         p.vz *= 0.4;
       }
       
-      // Soft translucent fade
       const t = p.life / p.maxLife;
-      p.mesh.material.opacity = 0.16 * (1.0 - t * t);
-      
-      // Soft scale expansion into translucent haze
-      p.mesh.scale.setScalar(p.baseScale * (1.0 + t * 1.2));
+      const s = p.baseScale * (1.0 + t * 1.2) * (1.0 - t * t);
+      if (s > 0.01) {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(p.rx, p.ry, p.rz);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        this._snowIM.setMatrixAt(imCount++, dummy.matrix);
+      }
+    }
+    this._snowIM.count = imCount;
+    if (imCount > 0) {
+      this._snowIM.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -2441,16 +2461,17 @@ export class PlayerSkier {
   }
 
   clearTrails() {
-    this._leftTrailPoints = [];
-    this._rightTrailPoints = [];
+    this._trailVertCount = 0;
     this._lastLeftPoint = null;
     this._lastRightPoint = null;
     if (this._leftTrail) {
       this._leftTrail.geometry.setDrawRange(0, 0);
+      this._leftTrail.geometry.attributes.position.clearUpdateRanges();
       this._leftTrail.geometry.attributes.position.needsUpdate = true;
     }
     if (this._rightTrail) {
       this._rightTrail.geometry.setDrawRange(0, 0);
+      this._rightTrail.geometry.attributes.position.clearUpdateRanges();
       this._rightTrail.geometry.attributes.position.needsUpdate = true;
     }
   }
