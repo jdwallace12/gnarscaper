@@ -242,25 +242,74 @@ export class UI {
   _build() {
     const sidebar = document.getElementById('sidebar');
 
-    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
+    // Mobile bottom-sheet drag handle (tap or drag up/down, hidden on desktop via CSS)
     const sheetToggle = document.createElement('button');
     sheetToggle.id = 'mobile-sheet-toggle';
     sheetToggle.type = 'button';
     sheetToggle.innerHTML = `
       <span class="sheet-grab-bar"></span>
-      <span class="sheet-toggle-label">Tools &amp; Options</span>
+      <span class="sheet-toggle-row">
+        <svg class="sheet-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+        <span class="sheet-toggle-label">Tools &amp; Options</span>
+      </span>
     `;
     const setSheetOpen = (open) => {
+      sidebar.style.maxHeight = '';
+      sidebar.classList.remove('mobile-dragging');
       sidebar.classList.toggle('mobile-expanded', open);
       document.body.classList.toggle('mobile-sheet-open', open);
       sheetToggle.setAttribute('aria-expanded', String(open));
       const label = sheetToggle.querySelector('.sheet-toggle-label');
-      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
+      if (label) label.textContent = open ? 'Drag down to hide' : 'Tools & Options';
     };
-    sheetToggle.addEventListener('click', (e) => {
+
+    let dragPointerId = null;
+    let dragStartY = 0;
+    let dragStartHeight = 112;
+    let didDrag = false;
+    const minSheetH = 112;
+
+    sheetToggle.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth > 768) return;
       e.stopPropagation();
-      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
+      dragPointerId = e.pointerId;
+      dragStartY = e.clientY;
+      dragStartHeight = sidebar.getBoundingClientRect().height;
+      didDrag = false;
+      sheetToggle.setPointerCapture?.(e.pointerId);
     });
+
+    sheetToggle.addEventListener('pointermove', (e) => {
+      if (dragPointerId !== e.pointerId) return;
+      const dy = dragStartY - e.clientY; // positive = dragged up
+      if (Math.abs(dy) > 6) {
+        didDrag = true;
+        sidebar.classList.add('mobile-dragging');
+        const maxSheetH = Math.round(window.innerHeight * 0.62);
+        const nextH = Math.max(minSheetH, Math.min(maxSheetH, dragStartHeight + dy));
+        sidebar.style.maxHeight = `${nextH}px`;
+        if (nextH > minSheetH + 24) {
+          sidebar.classList.add('mobile-expanded');
+          document.body.classList.add('mobile-sheet-open');
+        }
+      }
+    });
+
+    const endSheetDrag = (e) => {
+      if (dragPointerId !== e.pointerId) return;
+      const dy = dragStartY - e.clientY;
+      dragPointerId = null;
+      if (didDrag) {
+        if (dy > 36) setSheetOpen(true);
+        else if (dy < -36) setSheetOpen(false);
+        else setSheetOpen(sidebar.getBoundingClientRect().height > window.innerHeight * 0.28);
+      } else {
+        setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
+      }
+    };
+
+    sheetToggle.addEventListener('pointerup', endSheetDrag);
+    sheetToggle.addEventListener('pointercancel', endSheetDrag);
     sidebar.appendChild(sheetToggle);
     setSheetOpen(false);
 
@@ -471,28 +520,6 @@ export class UI {
     const repositionBrush = () => {
       const topbar = document.getElementById('topbar');
       const sidebar = document.getElementById('sidebar');
-
-    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
-    const sheetToggle = document.createElement('button');
-    sheetToggle.id = 'mobile-sheet-toggle';
-    sheetToggle.type = 'button';
-    sheetToggle.innerHTML = `
-      <span class="sheet-grab-bar"></span>
-      <span class="sheet-toggle-label">Tools &amp; Options</span>
-    `;
-    const setSheetOpen = (open) => {
-      sidebar.classList.toggle('mobile-expanded', open);
-      document.body.classList.toggle('mobile-sheet-open', open);
-      sheetToggle.setAttribute('aria-expanded', String(open));
-      const label = sheetToggle.querySelector('.sheet-toggle-label');
-      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
-    };
-    sheetToggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
-    });
-    sidebar.appendChild(sheetToggle);
-    setSheetOpen(false);
       if (!topbar || !sidebar) return;
 
       if (window.innerWidth <= 768) {
@@ -1200,28 +1227,6 @@ export class UI {
 
     // Hide sidebar and topbar during ski mode
     const sidebar = document.getElementById('sidebar');
-
-    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
-    const sheetToggle = document.createElement('button');
-    sheetToggle.id = 'mobile-sheet-toggle';
-    sheetToggle.type = 'button';
-    sheetToggle.innerHTML = `
-      <span class="sheet-grab-bar"></span>
-      <span class="sheet-toggle-label">Tools &amp; Options</span>
-    `;
-    const setSheetOpen = (open) => {
-      sidebar.classList.toggle('mobile-expanded', open);
-      document.body.classList.toggle('mobile-sheet-open', open);
-      sheetToggle.setAttribute('aria-expanded', String(open));
-      const label = sheetToggle.querySelector('.sheet-toggle-label');
-      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
-    };
-    sheetToggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
-    });
-    sidebar.appendChild(sheetToggle);
-    setSheetOpen(false);
     const topbar = document.getElementById('topbar');
     if (sidebar) sidebar.style.display = show ? 'none' : '';
     if (topbar) topbar.style.display = show ? 'none' : '';

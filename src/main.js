@@ -620,7 +620,13 @@ window.addEventListener('keydown', (e) => {
 
 // ---- Interaction wiring (Undo, Placements, Orbit controls) ----
 function handleInteractStart(e) {
-  if (isSkierMode) return; // Suppress editor interactions during ski mode, but allow during Tour Mode!
+  if (isSkierMode) {
+    // On mobile touchscreens, tapping anywhere on the open screen makes the skier jump
+    if (e.type === 'touchstart' && playerSkier.active && playerSkier.state !== 'riding') {
+      playerSkier._keys.jump = true;
+    }
+    return;
+  }
 
   // Skier placement mode: click to spawn
   if (isSkierPlacementMode) {
@@ -724,6 +730,10 @@ function handleInteractStart(e) {
 }
 
 function handleInteractEnd() {
+  if (isSkierMode) {
+    if (playerSkier._keys) playerSkier._keys.jump = false;
+    return;
+  }
   scene.controls.enabled = true;
   clouds.updatePositions(seaLevel);
 }

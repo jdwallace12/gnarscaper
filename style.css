@@ -1012,6 +1012,14 @@ input[type="checkbox"]:checked::after {
 }
 
 
+/* ---- Mobile Joystick & Tool Dock (hidden on desktop) ---- */
+#mobile-joystick,
+#mobile-actions,
+#mobile-sheet-toggle,
+#mobile-tool-strip {
+  display: none;
+}
+
 /* ==============================
    Responsive & Mobile Optimization
    ============================== */
@@ -1056,11 +1064,12 @@ input[type="checkbox"]:checked::after {
     box-sizing: border-box;
   }
 
-  /* Mobile analog joystick (bottom-left thumb zone, never overlaps tool dock) */
+  /* Mobile analog joystick (bottom-right thumb zone, never overlaps tool dock) */
   #mobile-joystick {
     display: flex;
     position: fixed !important;
-    left: 16px;
+    right: 16px;
+    left: auto;
     bottom: 124px;
     width: 112px !important;
     height: 112px !important;
@@ -1081,7 +1090,8 @@ input[type="checkbox"]:checked::after {
 
   #mobile-joystick.in-ski-mode {
     display: flex;
-    left: 18px;
+    right: 18px;
+    left: auto;
     bottom: 24px;
     width: 128px !important;
     height: 128px !important;
@@ -1129,7 +1139,8 @@ input[type="checkbox"]:checked::after {
     gap: 10px;
     position: fixed !important;
     bottom: 24px;
-    right: 18px;
+    left: 18px;
+    right: auto;
     width: auto !important;
     height: auto !important;
     background: var(--glass-bg);
@@ -1224,6 +1235,10 @@ input[type="checkbox"]:checked::after {
     transition: max-height 0.22s ease;
   }
 
+  #sidebar.mobile-dragging {
+    transition: none;
+  }
+
   #sidebar.mobile-expanded {
     max-height: 56vh;
     overflow-y: auto;
@@ -1235,7 +1250,7 @@ input[type="checkbox"]:checked::after {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     width: 100%;
     background: transparent;
     border: none;
@@ -1244,16 +1259,32 @@ input[type="checkbox"]:checked::after {
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    padding: 2px 0 4px;
-    cursor: pointer;
+    padding: 4px 0 6px;
+    cursor: grab;
+    touch-action: none;
     flex-shrink: 0;
   }
 
   .sheet-grab-bar {
-    width: 36px;
-    height: 4px;
+    width: 44px;
+    height: 5px;
     border-radius: 999px;
-    background: var(--category-line);
+    background: var(--text-dim);
+    opacity: 0.55;
+  }
+
+  .sheet-toggle-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sheet-chevron {
+    transition: transform 0.2s ease;
+  }
+
+  #sidebar.mobile-expanded .sheet-chevron {
+    transform: rotate(180deg);
   }
 
   #mobile-tool-strip {
@@ -1303,26 +1334,59 @@ input[type="checkbox"]:checked::after {
   .tool-icon { font-size: 1.35rem; }
   .tool-name { font-size: 0.6rem; }
 
-  /* HUD: Move to top-center in mobile ski mode so it never overlaps joystick or action buttons */
+  /* HUD: Responsive top-center bar in mobile ski mode */
   #skier-hud {
-    top: 12px;
+    top: max(10px, env(safe-area-inset-top));
     bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100vw - 16px);
+    max-width: 440px;
+    justify-content: center;
   }
 
   .skier-hud-bar {
-    padding: 6px 14px;
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 6px 10px;
     border-radius: 14px;
-    gap: 8px;
+    gap: 6px 10px;
+  }
+
+  .skier-hud-stat {
+    gap: 4px;
   }
 
   .skier-hud-value {
-    font-size: 1.35rem;
-    min-width: 32px;
+    font-size: 1.15rem;
+    min-width: 26px;
   }
 
   .skier-hud-subvalue {
-    font-size: 0.9rem;
-    min-width: 28px;
+    font-size: 0.82rem;
+    min-width: 24px;
+  }
+
+  .skier-hud-label,
+  .skier-hud-unit {
+    font-size: 0.58rem;
+  }
+
+  .skier-hud-divider {
+    height: 16px;
+  }
+
+  .skier-hud-main-divider {
+    display: none;
+  }
+
+  .skier-view-toggle-btn,
+  .skier-cam-preset-btn {
+    padding: 4px 8px;
+    font-size: 0.68rem;
+    gap: 4px;
+    white-space: nowrap;
   }
 
   .skier-hud-controls {
@@ -1369,14 +1433,6 @@ input[type="checkbox"]:checked::after {
     display: none; /* Hide "Brush Size" text, keep value */
   }
 }
-/* ---- Mobile Joystick & Tool Dock (hidden on desktop) ---- */
-#mobile-joystick,
-#mobile-actions,
-#mobile-sheet-toggle,
-#mobile-tool-strip {
-  display: none;
-}
-
 /* ==============================
    Tip / Donation Modal & Buttons
    ============================== */
