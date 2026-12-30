@@ -3,8 +3,8 @@ import { TERRAIN_PRESETS } from '../engine/TerrainPresets.js';
 import { ICONS } from './icons.js';
 
 export class UI {
-  constructor({ onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset }) {
-    this.callbacks = { onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset };
+  constructor({ onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onMobileJoystick, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset }) {
+    this.callbacks = { onToolChange, onBrushRadius, onBrushStrength, onNoiseLevel, onSeaLevel, onBaseElevation, onSnowPack, onCloudAmount, onUndo, onRedo, onReset, onSave, onLoad, onTreeDensity, onToggleWireframe, onToggleSnow, onToggleClouds, onToggleSkierMode, onToggleTour, onToggleTrails, onToggleSkierView, onCycleCameraPreset, onResetCamera, onMobileControl, onMobileJoystick, onTimeOfDay, onLightingPreset, onSmoothGlobal, onSmoothStart, onGeneratePreset };
     this.activeToolKey = 'raise';
     this.presetKeys = ['golden', 'noon', 'sunset', 'night'];
     this.currentPresetIdx = 0;
@@ -40,64 +40,109 @@ export class UI {
   }
 
   _buildMobileDPad(parent) {
-    const dpad = document.createElement('div');
-    dpad.id = 'mobile-dpad';
-    parent.appendChild(dpad);
+    // Analog virtual joystick (smooth 360° control for skiing and camera panning)
+    const joystick = document.createElement('div');
+    joystick.id = 'mobile-joystick';
+    joystick.innerHTML = `
+      <div class="joystick-ring"></div>
+      <div class="joystick-knob"></div>
+    `;
+    parent.appendChild(joystick);
 
-    const dirs = [
-      { id: 'up', icon: ICONS.dpadUp, key: 'up' },
-      { id: 'left', icon: ICONS.dpadLeft, key: 'left' },
-      { id: 'right', icon: ICONS.dpadRight, key: 'right' },
-      { id: 'down', icon: ICONS.dpadDown, key: 'down' }
-    ];
+    const knob = joystick.querySelector('.joystick-knob');
+    let activePointerId = null;
+    let maxRadius = 42;
+    let centerX = 0;
+    let centerY = 0;
+    const deadzone = 0.16;
 
-    dirs.forEach(d => {
-      const btn = document.createElement('button');
-      btn.className = `dpad-btn dpad-${d.id}`;
-      btn.innerHTML = d.icon;
-      
-      const handleStart = (e) => {
-        e.preventDefault();
-        console.log(`D-Pad press: ${d.key}`);
-        if (this.callbacks.onMobileControl) this.callbacks.onMobileControl(d.key, true);
-        btn.classList.add('active');
-      };
-      
-      const handleEnd = (e) => {
-        e.preventDefault();
-        console.log(`D-Pad release: ${d.key}`);
-        if (this.callbacks.onMobileControl) this.callbacks.onMobileControl(d.key, false);
-        btn.classList.remove('active');
-      };
+    const emitStick = (nx, ny) => {
+      if (this.callbacks.onMobileJoystick) {
+        this.callbacks.onMobileJoystick(nx, ny);
+      }
+      if (this.callbacks.onMobileControl) {
+        this.callbacks.onMobileControl('left', nx < -0.22);
+        this.callbacks.onMobileControl('right', nx > 0.22);
+        this.callbacks.onMobileControl('up', ny < -0.26);
+        this.callbacks.onMobileControl('down', ny > 0.26);
+      }
+    };
 
-      btn.addEventListener('mousedown', handleStart);
-      btn.addEventListener('mouseup', handleEnd);
-      btn.addEventListener('mouseleave', handleEnd);
-      btn.addEventListener('touchstart', handleStart, { passive: false });
-      btn.addEventListener('touchend', handleEnd);
-      btn.addEventListener('touchcancel', handleEnd);
-      
-      dpad.appendChild(btn);
-    });
+    const updateFromClient = (clientX, clientY) => {
+      const dx = clientX - centerX;
+      const dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(dist, maxRadius);
+      const angle = dist > 0 ? Math.atan2(dy, dx) : 0;
+      const ox = Math.cos(angle) * clamped;
+      const oy = Math.sin(angle) * clamped;
+
+      knob.style.transform = `translate(${ox}px, ${oy}px)`;
+
+      const mag = clamped / maxRadius;
+      if (mag < deadzone) {
+        emitStick(0, 0);
+      } else {
+        const scaled = (mag - deadzone) / (1 - deadzone);
+        emitStick(Math.cos(angle) * scaled, Math.sin(angle) * scaled);
+      }
+    };
+
+    const startStick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
+      joystick.setPointerCapture?.(e.pointerId);
+      joystick.classList.add('active');
+      const rect = joystick.getBoundingClientRect();
+      centerX = rect.left + rect.width / 2;
+      centerY = rect.top + rect.height / 2;
+      maxRadius = Math.max(28, rect.width * 0.34);
+      updateFromClient(e.clientX, e.clientY);
+    };
+
+    const moveStick = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateFromClient(e.clientX, e.clientY);
+    };
+
+    const endStick = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      e.preventDefault();
+      activePointerId = null;
+      joystick.classList.remove('active');
+      knob.style.transform = 'translate(0px, 0px)';
+      emitStick(0, 0);
+    };
+
+    joystick.addEventListener('pointerdown', startStick);
+    joystick.addEventListener('pointermove', moveStick);
+    joystick.addEventListener('pointerup', endStick);
+    joystick.addEventListener('pointercancel', endStick);
 
     const actions = document.createElement('div');
     actions.id = 'mobile-actions';
     parent.appendChild(actions);
 
     const actionBtns = [
-      { id: 'exit', icon: ICONS.close, key: 'exit' },
-      { id: 'view', icon: ICONS.goggles, key: 'view' },
-      { id: 'jump', icon: ICONS.jump, key: 'jump' },
-      { id: 'parachute', icon: ICONS.parachute, key: 'parachute' }
+      { id: 'exit', icon: ICONS.close, key: 'exit', label: 'Exit' },
+      { id: 'view', icon: ICONS.goggles, key: 'view', label: 'View' },
+      { id: 'jump', icon: ICONS.jump, key: 'jump', label: 'Jump' },
+      { id: 'parachute', icon: ICONS.parachute, key: 'parachute', label: 'Chute' }
     ];
 
     actionBtns.forEach(a => {
       const btn = document.createElement('button');
       btn.className = `action-btn action-${a.id}`;
+      btn.setAttribute('aria-label', a.label);
       btn.innerHTML = a.icon;
-      
+
       const handleStart = (e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (a.key === 'exit') {
           if (this.callbacks.onToggleSkierMode) this.callbacks.onToggleSkierMode();
           return;
@@ -105,7 +150,7 @@ export class UI {
         if (this.callbacks.onMobileControl) this.callbacks.onMobileControl(a.key, true);
         btn.classList.add('active');
       };
-      
+
       const handleEnd = (e) => {
         e.preventDefault();
         if (a.key === 'exit') return;
@@ -113,13 +158,11 @@ export class UI {
         btn.classList.remove('active');
       };
 
-      btn.addEventListener('mousedown', handleStart);
-      btn.addEventListener('mouseup', handleEnd);
-      btn.addEventListener('mouseleave', handleEnd);
-      btn.addEventListener('touchstart', handleStart, { passive: false });
-      btn.addEventListener('touchend', handleEnd);
-      btn.addEventListener('touchcancel', handleEnd);
-      
+      btn.addEventListener('pointerdown', handleStart);
+      btn.addEventListener('pointerup', handleEnd);
+      btn.addEventListener('pointercancel', handleEnd);
+      btn.addEventListener('pointerleave', handleEnd);
+
       actions.appendChild(btn);
     });
   }
@@ -198,6 +241,28 @@ export class UI {
 
   _build() {
     const sidebar = document.getElementById('sidebar');
+
+    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
+    const sheetToggle = document.createElement('button');
+    sheetToggle.id = 'mobile-sheet-toggle';
+    sheetToggle.type = 'button';
+    sheetToggle.innerHTML = `
+      <span class="sheet-grab-bar"></span>
+      <span class="sheet-toggle-label">Tools &amp; Options</span>
+    `;
+    const setSheetOpen = (open) => {
+      sidebar.classList.toggle('mobile-expanded', open);
+      document.body.classList.toggle('mobile-sheet-open', open);
+      sheetToggle.setAttribute('aria-expanded', String(open));
+      const label = sheetToggle.querySelector('.sheet-toggle-label');
+      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
+    };
+    sheetToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
+    });
+    sidebar.appendChild(sheetToggle);
+    setSheetOpen(false);
 
     // Create topbar
     const topbar = document.createElement('div');
@@ -294,6 +359,11 @@ export class UI {
     toolLabel.textContent = 'Tools';
     sidebar.appendChild(toolLabel);
 
+    // Mobile compact single-row tool strip (keeps viewport open when sheet is collapsed)
+    const mobileStrip = document.createElement('div');
+    mobileStrip.id = 'mobile-tool-strip';
+    sidebar.appendChild(mobileStrip);
+
     // Group tools by category
     const categories = ['Camera', 'Skiing', 'Mountains', 'Utility', 'Features', 'Nature'];
     this.orderedToolKeys = [];
@@ -330,6 +400,14 @@ export class UI {
         btn.title = `${t.name} ${shortcutKey ? `(${shortcutKey})` : ''}`;
         btn.addEventListener('click', () => this._selectTool(key));
         toolGrid.appendChild(btn);
+
+        const stripBtn = document.createElement('button');
+        stripBtn.className = 'tool-btn mobile-strip-btn' + (key === this.activeToolKey ? ' active' : '');
+        stripBtn.dataset.tool = key;
+        stripBtn.innerHTML = `<span class="tool-icon">${t.icon}</span><span class="tool-name">${t.name}</span>`;
+        stripBtn.style.setProperty('--tool-color', t.color);
+        stripBtn.addEventListener('click', () => this._selectTool(key));
+        mobileStrip.appendChild(stripBtn);
       });
       
       sidebar.appendChild(toolGrid);
@@ -393,6 +471,28 @@ export class UI {
     const repositionBrush = () => {
       const topbar = document.getElementById('topbar');
       const sidebar = document.getElementById('sidebar');
+
+    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
+    const sheetToggle = document.createElement('button');
+    sheetToggle.id = 'mobile-sheet-toggle';
+    sheetToggle.type = 'button';
+    sheetToggle.innerHTML = `
+      <span class="sheet-grab-bar"></span>
+      <span class="sheet-toggle-label">Tools &amp; Options</span>
+    `;
+    const setSheetOpen = (open) => {
+      sidebar.classList.toggle('mobile-expanded', open);
+      document.body.classList.toggle('mobile-sheet-open', open);
+      sheetToggle.setAttribute('aria-expanded', String(open));
+      const label = sheetToggle.querySelector('.sheet-toggle-label');
+      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
+    };
+    sheetToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
+    });
+    sidebar.appendChild(sheetToggle);
+    setSheetOpen(false);
       if (!topbar || !sidebar) return;
 
       if (window.innerWidth <= 768) {
@@ -917,7 +1017,7 @@ export class UI {
   _selectTool(key) {
     this.activeToolKey = key;
     document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-    document.querySelector(`.tool-btn[data-tool="${key}"]`).classList.add('active');
+    document.querySelectorAll(`.tool-btn[data-tool="${key}"]`).forEach(b => b.classList.add('active'));
     this.callbacks.onToolChange(key);
   }
 
@@ -1100,14 +1200,41 @@ export class UI {
 
     // Hide sidebar and topbar during ski mode
     const sidebar = document.getElementById('sidebar');
+
+    // Mobile bottom-sheet toggle handle (hidden on desktop via CSS)
+    const sheetToggle = document.createElement('button');
+    sheetToggle.id = 'mobile-sheet-toggle';
+    sheetToggle.type = 'button';
+    sheetToggle.innerHTML = `
+      <span class="sheet-grab-bar"></span>
+      <span class="sheet-toggle-label">Tools &amp; Options</span>
+    `;
+    const setSheetOpen = (open) => {
+      sidebar.classList.toggle('mobile-expanded', open);
+      document.body.classList.toggle('mobile-sheet-open', open);
+      sheetToggle.setAttribute('aria-expanded', String(open));
+      const label = sheetToggle.querySelector('.sheet-toggle-label');
+      if (label) label.textContent = open ? 'Hide Options' : 'Tools & Options';
+    };
+    sheetToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSheetOpen(!sidebar.classList.contains('mobile-expanded'));
+    });
+    sidebar.appendChild(sheetToggle);
+    setSheetOpen(false);
     const topbar = document.getElementById('topbar');
     if (sidebar) sidebar.style.display = show ? 'none' : '';
     if (topbar) topbar.style.display = show ? 'none' : '';
 
-    const dpad = document.getElementById('mobile-dpad');
+    const joystick = document.getElementById('mobile-joystick');
     const actions = document.getElementById('mobile-actions');
-    if (dpad) dpad.classList.toggle('in-ski-mode', show);
+    if (joystick) joystick.classList.toggle('in-ski-mode', show);
     if (actions) actions.classList.toggle('in-ski-mode', show);
+    document.body.classList.toggle('in-ski-mode', show);
+    if (show && sidebar) {
+      sidebar.classList.remove('mobile-expanded');
+      document.body.classList.remove('mobile-sheet-open');
+    }
   }
 
   updateSkierSpeed(speed, isClimbing = false, elevation = 0) {

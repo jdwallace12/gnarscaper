@@ -208,10 +208,6 @@ button, input, select, textarea {
   justify-content: flex-start;
 }
 
-#mobile-dpad {
-  display: none; /* Hidden on desktop */
-}
-
 @keyframes slideDown {
   from {
     top: -50px;
@@ -1060,80 +1056,98 @@ input[type="checkbox"]:checked::after {
     box-sizing: border-box;
   }
 
-  #mobile-dpad {
-    display: none;
-  }
-  
-  #mobile-dpad.in-ski-mode {
-    display: block;
+  /* Mobile analog joystick (bottom-left thumb zone, never overlaps tool dock) */
+  #mobile-joystick {
+    display: flex;
     position: fixed !important;
-    bottom: 32px;
-    right: 20px;
-    width: 136px !important;
-    height: 136px !important;
+    left: 16px;
+    bottom: 124px;
+    width: 112px !important;
+    height: 112px !important;
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
     z-index: 300;
     pointer-events: auto;
+    touch-action: none;
     background: var(--glass-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border-radius: 24px;
     border: 1px solid var(--glass-border);
-    padding: 8px;
-    box-sizing: border-box;
-    opacity: 0.95;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    opacity: 0.9;
+    transition: opacity 0.15s ease, bottom 0.2s ease;
   }
 
-  .dpad-btn {
-    position: absolute !important;
-    width: 40px !important;
-    height: 40px !important;
-    background: var(--control-bg);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    border: 1px solid var(--control-border);
-    border-radius: 50%;
+  #mobile-joystick.in-ski-mode {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1rem;
-    color: var(--text);
-    pointer-events: auto;
-    box-shadow: none;
-    transition: all 0.1s ease;
+    left: 18px;
+    bottom: 24px;
+    width: 128px !important;
+    height: 128px !important;
+    opacity: 0.96;
   }
-  
-  .dpad-up { top: 6px; left: 48px; }
-  .dpad-down { bottom: 6px; left: 48px; }
-  .dpad-left { left: 6px; top: 48px; }
-  .dpad-right { right: 6px; top: 48px; }
+
+  body.mobile-sheet-open #mobile-joystick {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #mobile-joystick.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow), 0 8px 24px rgba(15, 23, 42, 0.2);
+  }
+
+  .joystick-ring {
+    position: absolute;
+    width: 56%;
+    height: 56%;
+    border-radius: 50%;
+    border: 1px dashed var(--control-border);
+    pointer-events: none;
+  }
+
+  .joystick-knob {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--slider-thumb-bg);
+    border: 2px solid var(--accent);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
+    pointer-events: none;
+    transform: translate(0px, 0px);
+    will-change: transform;
+  }
 
   #mobile-actions {
     display: none;
   }
 
   #mobile-actions.in-ski-mode {
-    display: block;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
     position: fixed !important;
-    bottom: 32px;
-    left: 20px;
-    width: 136px !important;
-    height: 136px !important;
+    bottom: 24px;
+    right: 18px;
+    width: auto !important;
+    height: auto !important;
     background: var(--glass-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border-radius: 24px;
+    border-radius: 22px;
     border: 1px solid var(--glass-border);
-    padding: 8px;
+    padding: 10px;
     box-sizing: border-box;
     z-index: 300;
-    pointer-events: none;
+    pointer-events: auto;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
   }
 
   .action-btn {
-    position: absolute !important;
-    width: 40px !important;
-    height: 40px !important;
+    position: relative !important;
+    width: 48px !important;
+    height: 48px !important;
     background: var(--control-bg);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -1142,23 +1156,24 @@ input[type="checkbox"]:checked::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     color: var(--text);
     pointer-events: auto;
+    touch-action: none;
     box-shadow: none;
-    transition: all 0.1s ease;
+    transition: transform 0.1s ease, background 0.1s ease;
   }
-  
+
   .action-btn.active {
     background: var(--accent);
     border-color: white;
-    transform: scale(0.95);
+    transform: scale(0.94);
   }
 
-  .action-jump { bottom: 6px; left: 48px; font-size: 1.2rem; }
-  .action-parachute { top: 48px; left: 6px; font-size: 1.2rem; }
-  .action-view { top: 6px; left: 6px; font-size: 1.1rem; }
-  .action-exit { top: 6px; right: 6px; font-size: 0.8rem; background: rgba(248, 113, 113, 0.2); border-color: rgba(248, 113, 113, 0.4); }
+  .action-exit {
+    background: rgba(248, 113, 113, 0.2);
+    border-color: rgba(248, 113, 113, 0.45);
+  }
 
   .tool-btn:active {
     transform: scale(0.95);
@@ -1188,23 +1203,85 @@ input[type="checkbox"]:checked::after {
     gap: 6px;
   }
 
-  /* Sidebar: Transitions to a "Bottom Sheet" */
+  /* Sidebar: Collapsible Bottom Tool Dock (leaves viewport clear by default) */
   #sidebar {
     top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    height: 40vh;
-    max-height: 40vh;
-    border-radius: 20px 20px 0 0;
+    height: auto;
+    max-height: 112px;
+    border-radius: 18px 18px 0 0;
     border-left: none;
     border-right: none;
     border-bottom: none;
-    padding: 12px 16px;
-    gap: 4px;
-    box-shadow: none;
+    padding: 6px 12px 10px;
+    gap: 6px;
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.14);
     overflow-x: hidden;
+    overflow-y: hidden;
+    transition: max-height 0.22s ease;
+  }
+
+  #sidebar.mobile-expanded {
+    max-height: 56vh;
+    overflow-y: auto;
+    padding-bottom: 20px;
+  }
+
+  #mobile-sheet-toggle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 0 4px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .sheet-grab-bar {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--category-line);
+  }
+
+  #mobile-tool-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px 2px 4px;
+    scrollbar-width: none;
+    flex-shrink: 0;
+  }
+
+  #mobile-tool-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-strip-btn {
+    flex: 0 0 auto;
+    min-width: 66px;
+    padding: 8px 6px !important;
+  }
+
+  #sidebar.mobile-expanded #mobile-tool-strip {
+    display: none;
+  }
+
+  #sidebar:not(.mobile-expanded) > *:not(#mobile-sheet-toggle):not(#mobile-tool-strip) {
+    display: none !important;
   }
 
   .sidebar-title { display: none; }
@@ -1220,15 +1297,16 @@ input[type="checkbox"]:checked::after {
   }
 
   .tool-btn {
-    padding: 12px 4px;
+    padding: 10px 4px;
   }
 
-  .tool-icon { font-size: 1.5rem; }
+  .tool-icon { font-size: 1.35rem; }
   .tool-name { font-size: 0.6rem; }
 
-  /* HUD: Minimalist for small screens */
+  /* HUD: Move to top-center in mobile ski mode so it never overlaps joystick or action buttons */
   #skier-hud {
-    bottom: 24px;
+    top: 12px;
+    bottom: auto;
   }
 
   .skier-hud-bar {
@@ -1238,7 +1316,7 @@ input[type="checkbox"]:checked::after {
   }
 
   .skier-hud-value {
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     min-width: 32px;
   }
 
@@ -1251,12 +1329,18 @@ input[type="checkbox"]:checked::after {
     display: none; /* Keyboard shortcuts are irrelevant on mobile */
   }
 
-  #skier-placement-hint {
-    bottom: calc(40vh + 20px);
+  #skier-placement-hint,
+  #chairlift-placement-hint {
+    bottom: 126px;
     font-size: 0.75rem;
     padding: 8px 16px;
     width: 90%;
     text-align: center;
+  }
+
+  body.mobile-sheet-open #skier-placement-hint,
+  body.mobile-sheet-open #chairlift-placement-hint {
+    bottom: calc(56vh + 12px);
   }
 
   /* Slider touch targets */
@@ -1285,54 +1369,13 @@ input[type="checkbox"]:checked::after {
     display: none; /* Hide "Brush Size" text, keep value */
   }
 }
-/* ---- Mobile D-Pad ---- */
-#mobile-dpad, #mobile-actions {
+/* ---- Mobile Joystick & Tool Dock (hidden on desktop) ---- */
+#mobile-joystick,
+#mobile-actions,
+#mobile-sheet-toggle,
+#mobile-tool-strip {
   display: none;
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  width: 150px;
-  height: 150px;
-  z-index: 300;
-  pointer-events: none;
 }
-
-@media (max-width: 768px) {
-  #mobile-dpad {
-    display: block;
-  }
-}
-
-.dpad-btn {
-  position: absolute;
-  width: 50px;
-  height: 50px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border);
-  border-radius: 12px;
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  pointer-events: auto;
-  user-select: none;
-  touch-action: none;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
-}
-
-.dpad-btn.active {
-  background: var(--accent);
-  border-color: white;
-  transform: scale(0.95);
-}
-
-.dpad-up { top: 0; left: 50px; }
-.dpad-down { bottom: 0; left: 50px; }
-.dpad-left { left: 0; top: 50px; }
-.dpad-right { right: 0; top: 50px; }
 
 /* ==============================
    Tip / Donation Modal & Buttons

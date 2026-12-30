@@ -192,7 +192,7 @@ const ui = new UI({
       }
       return;
     }
-    // Map D-pad directions to skier control keys
+    // Map joystick/action controls to skier keys
     const skierKeyMap = { 'up': 'forward', 'down': 'brake', 'left': 'left', 'right': 'right', 'jump': 'jump', 'parachute': 'paraglide', 'mount': 'mount' };
     if (playerSkier._keys && skierKeyMap[dir]) {
       playerSkier._keys[skierKeyMap[dir]] = active;
@@ -206,6 +206,10 @@ const ui = new UI({
     if (mobileMovement[dir] !== undefined) {
       mobileMovement[dir] = active;
     }
+  },
+  onMobileJoystick(x, y) {
+    mobileJoystick.x = x;
+    mobileJoystick.y = y;
   },
   onToggleTrails(checked) {
     skiers.setTrailsVisible(checked);
@@ -317,6 +321,7 @@ function doGeneratePreset(presetId) {
 }
 
 const mobileMovement = { up: false, down: false, left: false, right: false };
+const mobileJoystick = { x: 0, y: 0 };
 
 function updateMobileCamera(dt) {
   if (isSkierMode || isTourMode) return;
@@ -330,10 +335,17 @@ function updateMobileCamera(dt) {
   const sideDir = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), camDir).normalize();
   
   const moveVec = new THREE.Vector3(0, 0, 0);
-  if (mobileMovement.up) moveVec.addScaledVector(camDir, moveSpeed);
-  if (mobileMovement.down) moveVec.addScaledVector(camDir, -moveSpeed);
-  if (mobileMovement.left) moveVec.addScaledVector(sideDir, moveSpeed);
-  if (mobileMovement.right) moveVec.addScaledVector(sideDir, -moveSpeed);
+  const jx = mobileJoystick.x;
+  const jy = mobileJoystick.y;
+  if (jx !== 0 || jy !== 0) {
+    moveVec.addScaledVector(camDir, -jy * moveSpeed);
+    moveVec.addScaledVector(sideDir, -jx * moveSpeed);
+  } else {
+    if (mobileMovement.up) moveVec.addScaledVector(camDir, moveSpeed);
+    if (mobileMovement.down) moveVec.addScaledVector(camDir, -moveSpeed);
+    if (mobileMovement.left) moveVec.addScaledVector(sideDir, moveSpeed);
+    if (mobileMovement.right) moveVec.addScaledVector(sideDir, -moveSpeed);
+  }
   
   if (moveVec.lengthSq() > 0) {
     scene.camera.position.add(moveVec);
