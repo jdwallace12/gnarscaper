@@ -90,8 +90,8 @@ export class PlayerSkier {
     this._fpLocalUp = new THREE.Vector3();
     this._fpWorldFwd = new THREE.Vector3();
 
-    // Dual Ski Carving Trails (clean crisp powder blue shadow grooves)
-    this._trailMat = new THREE.LineBasicMaterial({ color: 0x4a7298, transparent: true, opacity: 0.9 });
+    // Dual Ski Carving Trails (crisp sunken trench shadow grooves)
+    this._trailMat = new THREE.LineBasicMaterial({ color: 0x4a7298, transparent: true, opacity: 0.72 });
     this._maxTrailVerts = 40000;
     this._trailVertCount = 0;
     this._lastLeftPoint = null;
@@ -141,16 +141,16 @@ export class PlayerSkier {
     this.group.add(this._splashIM);
     
     // Snow powder particles (single InstancedMesh, 1 draw call)
-    this._snowGeo = new THREE.IcosahedronGeometry(0.12, 0);
+    this._snowGeo = new THREE.IcosahedronGeometry(0.14, 0);
     this._snowMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.36,
       roughness: 1.0,
       metalness: 0.0,
     });
     this._snowPool = [];
-    this._snowPoolSize = 200;
+    this._snowPoolSize = 360;
     this._snowTimer = 0;
     this._snowCursor = 0;
     this._snowIM = new THREE.InstancedMesh(this._snowGeo, this._snowMat, this._snowPoolSize);
@@ -181,6 +181,7 @@ export class PlayerSkier {
     this._brakeWeight = 0;
     this._kneeCompression = 0;
     this._currentSink = 0;
+    this._powderDepth = 0;
     this._smoothLift = 0;
     this._sinking = false;
     this._sinkTimer = 0;
@@ -235,6 +236,7 @@ export class PlayerSkier {
     this._brakeWeight = 0;
     this._kneeCompression = 0;
     this._currentSink = 0;
+    this._powderDepth = 0;
     this._smoothLift = 0;
     this._climbWeight = 0.0;
     this.isClimbing = false;
@@ -416,6 +418,7 @@ export class PlayerSkier {
     this._brakeWeight = 0;
     this._kneeCompression = 0;
     this._currentSink = 0;
+    this._powderDepth = 0;
     this._smoothLift = 0;
     this._sinking = false;
     this._sinkTimer = 0;
@@ -536,8 +539,14 @@ export class PlayerSkier {
     const rawTerrainH = this.terrain.getInterpolatedHeight(this.wx, this.wz);
     const overWater = rawTerrainH <= this.seaLevel;
 
-    // Check if we are actually on snow using dynamic snow cover
-    const isOnSnow = this.terrain.getSnowCover(this.wx, this.wz) > 0.05;
+    // Check if we are actually on snow using dynamic snow cover + snowpack depth
+    const snowCover = this.terrain.getSnowCover(this.wx, this.wz);
+    const isOnSnow = snowCover > 0.05;
+    const packFactor = 0.45 + Math.min(1.0, Math.max(0.0, (this.terrain.snowPack ?? 100) / 100)) * 0.55;
+    const powderDepth = isOnSnow
+      ? Math.min(1.0, Math.max(0.0, (snowCover - 0.05) / 0.80) * packFactor)
+      : 0.0;
+    this._powderDepth = powderDepth;
 
     // On water the surface is flat — zero out terrain gradient so the skier
     // doesn't get pushed around by the terrain shape underneath the water
@@ -646,7 +655,8 @@ export class PlayerSkier {
         }
       }
 
-      // Edge Carving Grip: convert lateral slip cleanly into forward carving velocity along ski edge
+      // Edge Carving Grip: convert lateral slip cleanly into forward carving velocity along ski edge.
+      // Deeper powder feels silkier/surfier and resists sideways slarves instead of kicking forward.
       if (this.speed > 0.1 && this.grounded && !overWater) {
         const sinH = Math.sin(this.heading);
         const cosH = Math.cos(this.heading);
@@ -655,12 +665,13 @@ export class PlayerSkier {
         const vFwd = this.vx * sinH + this.vz * cosH;
         const vLat = this.vx * cosH - this.vz * sinH; // perpendicular to heading
 
-        // Strong edge bite so turns lock in crisply without mushy sideways drift
-        const edgeGripRate = isOnSnow ? 24.0 : 14.0;
+        // Softer lateral bite in deep powder lets turns smear smoothly before hooking up
+        const edgeGripRate = isOnSnow ? THREE.MathUtils.lerp(24.0, 15.0, powderDepth) : 14.0;
         const newVLat = vLat * Math.exp(-edgeGripRate * dt);
-        // Do not convert sideways skid into forward boost while braking
-        const latEnergyTransferred = isBraking ? 0 : (Math.abs(vLat) - Math.abs(newVLat)) * 0.55;
-        const newVFwd = vFwd + Math.sign(vFwd || 1) * latEnergyTransferred;
+        const carveEfficiency = 0.55 - 0.25 * powderDepth;
+        const latEnergyTransferred = isBraking ? 0 : (Math.abs(vLat) - Math.abs(newVLat)) * carveEfficiency;
+        const powderSlashSlow = isBraking ? 0 : Math.min(0.45, Math.abs(vLat) * powderDepth * 0.28) * dt;
+        const newVFwd = vFwd * (1.0 - powderSlashSlow) + Math.sign(vFwd || 1) * latEnergyTransferred;
 
         // Reconstruct velocity from carved forward and damped lateral vectors
         this.vx = newVFwd * sinH + newVLat * cosH;
@@ -720,6 +731,11 @@ export class PlayerSkier {
 
       if (this.grounded && !overWater && !isOnSnow && !this._keys.brake) {
         friction *= 0.985; // Slightly higher friction on grass/dirt/rock
+      } else if (this.grounded && !overWater && isOnSnow && !this._keys.brake && powderDepth > 0.05) {
+        // Gentle plush resistance through deep snow (more noticeable at slow traverse speeds, planes smoothly at speed)
+        const planeBonus = Math.min(1.0, this.speed / 14.0);
+        const snowDrag = powderDepth * (0.0028 - planeBonus * 0.0011);
+        friction *= (1.0 - snowDrag);
       }
 
       this.vx *= friction;
@@ -746,14 +762,16 @@ export class PlayerSkier {
     const waveOffset = this.water ? this.water.getWaveHeight(this.wx, this.wz) : 0;
     const waveH = this.seaLevel + waveOffset;
     
-    // Deep snow powder sinking calculation
+    // Deep snow powder sinking & speed-planing ("float") calculation
     if (this.grounded && !overWater && isOnSnow) {
-      const snowCover = this.terrain.getSnowCover(this.wx, this.wz);
-      const maxSink = 0.14; // Skis sink up to 0.14 units into deep powder
-      const sinkTarget = maxSink * Math.min(1.0, Math.max(0, (snowCover - 0.05) / 0.8));
-      this._currentSink = (this._currentSink || 0) * 0.9 + sinkTarget * 0.1;
+      const planeFloat = Math.min(1.0, this.speed / 16.0) * 0.42;
+      const brakeDig = this._keys.brake ? 0.025 * powderDepth : 0;
+      const maxSink = 0.135;
+      const sinkTarget = maxSink * powderDepth * (1.0 - planeFloat) + brakeDig + (this._kneeCompression || 0) * 0.14 * powderDepth;
+      const sinkRate = 1.0 - Math.exp(-8.5 * dt);
+      this._currentSink = (this._currentSink || 0) + (sinkTarget - (this._currentSink || 0)) * sinkRate;
     } else {
-      this._currentSink = (this._currentSink || 0) * 0.85;
+      this._currentSink = (this._currentSink || 0) * Math.exp(-10.0 * dt);
     }
 
     const terrainH = Math.max(rawTerrainH2, overWater ? waveH : -Infinity);
@@ -821,15 +839,21 @@ export class PlayerSkier {
       this._sinkTimer = 0;
     }
 
-    if (this.grounded && this.speed > 1.0 && isOnSnow) {
-      // Emit continuous translucent powder spray behind ski tails on snow (heavy plume while hockey-stop braking)
+    if (this.grounded && this.speed > 0.8 && isOnSnow) {
+      // Emit lush billowy powder plumes scaled by snow depth, carve angle, speed, and braking
       this._snowTimer += dt;
-      const emitInterval = this._keys.brake ? 0.014 : 0.02;
+      const carveIntensity = Math.min(1.0, Math.abs(this.angularVelocity) / 2.8);
+      const emitInterval = this._keys.brake
+        ? 0.011
+        : Math.max(0.012, 0.026 - powderDepth * 0.008 - carveIntensity * 0.006);
       while (this._snowTimer >= emitInterval) {
         this._snowTimer -= emitInterval;
-        const count = this._keys.brake ? 4 : ((Math.abs(this.angularVelocity) > 0.3 || this.speed > 5.0) ? 3 : 2);
+        const baseCount = this._keys.brake
+          ? 4
+          : ((carveIntensity > 0.35 || this.speed > 7.5) ? 3 : 2);
+        const count = powderDepth > 0.55 ? baseCount + 1 : baseCount;
         for (let i = 0; i < count; i++) {
-          this._emitSnow(this.wx, terrainH, this.wz);
+          this._emitSnow(this.wx, terrainH, this.wz, powderDepth);
         }
       }
     } else {
@@ -857,10 +881,20 @@ export class PlayerSkier {
           this.vy = ballisticVy;
           this.y = ballisticY;
         } else {
-          // Stick to the ground smoothly — snow suspension dampens sharp upward slope acceleration
-          const targetVy = (effectiveGroundY - this.y) / dt;
-          this.vy = THREE.MathUtils.lerp(this.vy, Math.min(targetVy, 6.0), 0.35);
-          this.y = effectiveGroundY;
+          // Plush powder suspension dampens harsh upward bump kicks while keeping contact smooth
+          const upKick = effectiveGroundY - this.y;
+          if (upKick > 0.02 && powderDepth > 0.15) {
+            this._kneeCompression = Math.min(0.18, (this._kneeCompression || 0) + upKick * 0.16 * powderDepth);
+            if (upKick > 0.08) {
+              this._emitSnow(this.wx, terrainH, this.wz, powderDepth);
+            }
+          }
+          const targetVy = upKick / dt;
+          const suspLerp = isOnSnow ? THREE.MathUtils.lerp(0.35, 0.22, powderDepth) : 0.35;
+          this.vy = THREE.MathUtils.lerp(this.vy, Math.min(targetVy, 6.0), suspLerp);
+          this.y = upKick > 0 && powderDepth > 0.25
+            ? this.y + upKick * THREE.MathUtils.lerp(1.0, 0.80, powderDepth)
+            : effectiveGroundY;
         }
       }
     } else {
@@ -1042,14 +1076,15 @@ export class PlayerSkier {
           this._kneeCompression = Math.min(0.28, (impactSpeed * 0.015) + (this._kneeCompression || 0));
           
           if (isOnSnow) {
-            // Soft powder spray burst proportional to impact force
-            const sprayCount = Math.min(12, Math.floor(impactSpeed * 0.5));
+            // Soft deep powder spray burst proportional to impact force & depth
+            const sprayCount = Math.min(18, Math.floor(impactSpeed * (0.55 + powderDepth * 0.6)));
             for (let i = 0; i < sprayCount; i++) {
-              this._emitSnow(this.wx, terrainH, this.wz);
+              this._emitSnow(this.wx, terrainH, this.wz, powderDepth);
             }
-            // Snow absorbs kinetic shock on heavy landings
-            if (impactSpeed > 5.0) {
-              const absorbRatio = Math.max(0.82, 1.0 - (impactSpeed - 5.0) * 0.012);
+            // Deep powder cushions & absorbs vertical shock smoothly
+            if (impactSpeed > 4.0) {
+              const absorbStrength = 0.011 + powderDepth * 0.010;
+              const absorbRatio = Math.max(0.76, 1.0 - (impactSpeed - 4.0) * absorbStrength);
               this.vx *= absorbRatio;
               this.vz *= absorbRatio;
               this.speed *= absorbRatio;
@@ -1484,7 +1519,7 @@ export class PlayerSkier {
       if (this._kneeCompression < 0.001) this._kneeCompression = 0;
     }
 
-    this.mesh.position.set(x, y + 0.15 - (this._kneeCompression || 0) * 0.5, z);
+    this.mesh.position.set(x, y + 0.035 - (this._kneeCompression || 0) * 0.42, z);
 
     // Frame-rate independent exponential tracking
     const yawSmooth = 1 - Math.exp(-32 * safeDt);
@@ -1543,10 +1578,14 @@ export class PlayerSkier {
       if (this._helmet) this._helmet.rotation.y = counterRot;
     }
 
-    // Visual rotation: Tilt skier based on steering + airtime tricks
+    // Visual rotation: Tilt skier based on steering + powder tip float + airtime tricks
     const lean = isFinite(this._currentLean) ? this._currentLean : 0;
     const safeVy = isFinite(this.vy) ? this.vy : 0;
-    let targetPitch = (this.cameraPitch || 0) * 0.5 - (safeVy * 0.02);
+    const pDepth = this._powderDepth || 0;
+    const tipFloatPitch = (this.grounded && !this.isClimbing && !this._onWater)
+      ? (-pDepth * Math.min(1.0, safeSpeed / 14.0) * 0.09 + this._brakeWeight * pDepth * 0.07)
+      : 0;
+    let targetPitch = (this.cameraPitch || 0) * 0.5 - (safeVy * 0.02) + tipFloatPitch;
     if (this.isClimbing) {
       targetPitch += 0.4 * this._climbWeight; // Lean forward into the slope
     }
@@ -1721,11 +1760,12 @@ export class PlayerSkier {
     const rx = x + cosH * skiOffset;
     const rz = z - sinH * skiOffset;
 
-    // Sample terrain height directly under each ski and elevate above surface (matches AI skiers' +0.15 offset)
+    // Sample terrain height directly under each ski so tracks sit nestled cleanly in the snow groove
     const groundL = this.terrain.getInterpolatedHeight(lx, lz);
     const groundR = this.terrain.getInterpolatedHeight(rx, rz);
-    const leftTrackY = (isFinite(groundL) ? groundL : y) + 0.15;
-    const rightTrackY = (isFinite(groundR) ? groundR : y) + 0.15;
+    const trackLift = 0.09;
+    const leftTrackY = (isFinite(groundL) ? groundL : y) + trackLift;
+    const rightTrackY = (isFinite(groundR) ? groundR : y) + trackLift;
 
     // Only add a new segment if moved far enough (approx 0.25 units)
     let shouldAddSegment = false;
@@ -1915,9 +1955,10 @@ export class PlayerSkier {
       this._fpLocalEye.set(0, 0.38, 0.03);
       this._fpEyeWorld.copy(this._fpLocalEye).applyMatrix4(this.mesh.matrixWorld);
 
-      // Subtle speed vibration / chatter when skiing fast on snow
+      // Subtle speed vibration / chatter when skiing fast (deep powder feels silky-smooth vs. hardpack)
       if (this.grounded && this.speed > 6.0) {
-        const chatter = Math.min((this.speed - 6.0) / 14.0, 1.0) * 0.012;
+        const smoothPowder = 1.0 - (this._powderDepth || 0) * 0.72;
+        const chatter = Math.min((this.speed - 6.0) / 14.0, 1.0) * 0.012 * smoothPowder;
         this._fpEyeWorld.y += (Math.random() - 0.5) * chatter;
         this._fpEyeWorld.x += (Math.random() - 0.5) * chatter * 0.5;
       }
@@ -2242,35 +2283,38 @@ export class PlayerSkier {
     return oldest;
   }
 
-  /** Emit a subtle, translucent powder spray particle right behind the ski tails */
-  _emitSnow(wx, snowY, wz) {
+  /** Emit a lush billowy powder spray plume behind the ski tails & outer carve edge */
+  _emitSnow(wx, snowY, wz, powderDepth = this._powderDepth || 0.7) {
     const p = this._getSnowParticle();
-    
+
     const sinH = Math.sin(this.heading);
     const cosH = Math.cos(this.heading);
+    const carveEdge = Math.sign(this.angularVelocity || 0);
 
-    // Position particle right behind the tail of the skis, low to ground
-    const sideOffset = (Math.random() - 0.5) * 0.4;
-    const tailDist = 0.3 + Math.random() * 0.3; // behind boots/skis
-    
-    p.x = wx - sinH * tailDist + cosH * sideOffset;
-    p.y = snowY + 0.03 + Math.random() * 0.08;
-    p.z = wz - cosH * tailDist - sinH * sideOffset;
-    
-    // Low upward float (hugs snow level)
-    p.vy = 0.10 + Math.random() * 0.28 + Math.abs(this.angularVelocity || 0) * 0.35;
+    // Emit from just around ski waist/tails + bow splash at planing speeds in deep powder
+    const isBowSplash = powderDepth > 0.45 && this.speed > 5.0 && Math.random() < 0.35;
+    const sideOffset = (Math.random() - 0.5) * 0.36 - carveEdge * (0.14 * Math.random());
+    const fwdPos = isBowSplash ? (0.15 + Math.random() * 0.25) : -(0.22 + Math.random() * 0.32);
 
-    // Backward and slight lateral fan out behind the ski tails
-    const speedFactor = Math.min(this.speed * 0.15, 2.5);
-    const spreadAngle = (Math.random() - 0.5) * Math.PI * 0.7;
+    p.x = wx + sinH * fwdPos + cosH * sideOffset;
+    p.y = snowY + 0.02 + Math.random() * 0.08;
+    p.z = wz + cosH * fwdPos - sinH * sideOffset;
+
+    const depthScale = 0.55 + powderDepth * 0.85;
+    const turnForce = Math.abs(this.angularVelocity || 0) * 0.45;
+    p.vy = (0.16 + Math.random() * 0.36 + turnForce) * depthScale;
+
+    // Fan backward & laterally off the downhill carving edge
+    const speedFactor = Math.min(this.speed * 0.16, 2.8);
+    const spreadAngle = (Math.random() - 0.5) * Math.PI * 0.8 - carveEdge * 0.45;
     const launchAngle = this.heading + Math.PI + spreadAngle;
 
-    p.vx = Math.sin(launchAngle) * speedFactor * (0.35 + Math.random() * 0.5);
-    p.vz = Math.cos(launchAngle) * speedFactor * (0.35 + Math.random() * 0.5);
-    
+    p.vx = Math.sin(launchAngle) * speedFactor * (0.35 + Math.random() * 0.55) * depthScale;
+    p.vz = Math.cos(launchAngle) * speedFactor * (0.35 + Math.random() * 0.55) * depthScale;
+
     p.life = 0;
-    p.maxLife = 0.32 + Math.random() * 0.28; // 0.32–0.60 seconds for soft floating wake
-    p.baseScale = 0.18 + Math.random() * 0.25;
+    p.maxLife = (0.36 + Math.random() * 0.34) * (0.85 + powderDepth * 0.35);
+    p.baseScale = (0.18 + Math.random() * 0.28) * (0.75 + powderDepth * 0.55);
     p.rx = Math.random() * Math.PI;
     p.ry = Math.random() * Math.PI;
     p.rz = Math.random() * Math.PI;
