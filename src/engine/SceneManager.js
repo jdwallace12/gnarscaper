@@ -1,5 +1,5 @@
-import * as THREE from 'three/webgpu';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as THREE from "three/webgpu";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 export class SceneManager {
   constructor(canvas) {
@@ -8,14 +8,17 @@ export class SceneManager {
     // Build the renderer
     // WebGPURenderer automatically handles the fallback to WebGL2 internally
     try {
-      this.renderer = new THREE.WebGPURenderer({ 
-        canvas, 
+      this.renderer = new THREE.WebGPURenderer({
+        canvas,
         antialias: true,
-        forceWebGL: false // Set to true only if WebGPU is severely broken in your environment
+        forceWebGL: false, // Set to true only if WebGPU is severely broken in your environment
       });
-      console.log('Renderer created');
+      console.log("Renderer created");
     } catch (e) {
-      console.error('Failed to create WebGPURenderer, falling back to WebGLRenderer', e);
+      console.error(
+        "Failed to create WebGPURenderer, falling back to WebGLRenderer",
+        e,
+      );
       // If even creating the object fails, we follow the legacy path
       // This is unlikely in r183 but good for safety
     }
@@ -41,7 +44,7 @@ export class SceneManager {
 
     // Time of day state (6.0 to 22.0 hours, default 17.5 = Golden Hour)
     this.timeOfDay = 17.5;
-    
+
     this._buildSky();
     this._buildEnvScene();
     this._buildLights();
@@ -50,7 +53,12 @@ export class SceneManager {
     this.setTimeOfDay(17.5);
 
     // Camera
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 6000);
+    this.camera = new THREE.PerspectiveCamera(
+      55,
+      window.innerWidth / window.innerHeight,
+      0.5,
+      6000,
+    );
     this.camera.position.set(90, 120, 180);
     this.camera.lookAt(0, 0, 0);
 
@@ -70,42 +78,44 @@ export class SceneManager {
     this.controls.keyPanSpeed = 50.0;
 
     // Resize
-    window.addEventListener('resize', () => this._onResize());
+    window.addEventListener("resize", () => this._onResize());
 
     // Clock
     this.clock = new THREE.Clock();
 
     // Custom panning
-    window.addEventListener('keydown', (e) => {
-      if (e.target.tagName && e.target.tagName.toLowerCase() === 'input') return;
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName && e.target.tagName.toLowerCase() === "input")
+        return;
       if (this._skierMode) return; // Don't interfere during ski mode
-      if (e.key === 'Shift') this.controls.keyPanSpeed = 15.0;
+      if (e.key === "Shift") this.controls.keyPanSpeed = 15.0;
       const verticalSpeed = e.shiftKey ? 2.0 : 8.0;
-      if (e.key.toLowerCase() === 'w') {
+      if (e.key.toLowerCase() === "w") {
         this.camera.position.y += verticalSpeed;
         this.controls.target.y += verticalSpeed;
-      } else if (e.key.toLowerCase() === 's') {
+      } else if (e.key.toLowerCase() === "s") {
         this.camera.position.y -= verticalSpeed;
         this.controls.target.y -= verticalSpeed;
       }
     });
 
-    window.addEventListener('keyup', (e) => {
-      if (e.target.tagName && e.target.tagName.toLowerCase() === 'input') return;
-      if (e.key === 'Shift') this.controls.keyPanSpeed = 50.0;
+    window.addEventListener("keyup", (e) => {
+      if (e.target.tagName && e.target.tagName.toLowerCase() === "input")
+        return;
+      if (e.key === "Shift") this.controls.keyPanSpeed = 50.0;
     });
   }
 
   /** Initialize the renderer — handles the async WebGPU/WebGL setup */
   async init() {
-    console.log('Initializing renderer...');
+    console.log("Initializing renderer...");
     try {
       await this.renderer.init();
-      console.log('Renderer initialized successfully');
+      console.log("Renderer initialized successfully");
       this._pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       this._updateEnvironment(true);
     } catch (e) {
-      console.error('Renderer init failed:', e);
+      console.error("Renderer init failed:", e);
     }
   }
 
@@ -126,7 +136,7 @@ export class SceneManager {
   enterSkierMode() {
     this._currentLookAt = null; // Reset focus smoothing for new session
     this._forceSnapCamera = true; // Instantly snap behind the skier on the first frame
-    
+
     // Save current state for restoration (only if we aren't already in skier mode)
     if (!this._skierMode) {
       this._savedCamPos = this.camera.position.clone();
@@ -134,7 +144,7 @@ export class SceneManager {
       this._savedFov = this.camera.fov;
       this._savedNear = this.camera.near;
     }
-    
+
     this._skierMode = true;
 
     // Enable close near-plane for first-person POV (renders skis & poles without clipping)
@@ -143,7 +153,8 @@ export class SceneManager {
 
     // Shadow Optimization: Shrink shadow frustum and center on player
     if (this.sun) {
-      if (this.sun.target.parent !== this.scene) this.scene.add(this.sun.target);
+      if (this.sun.target.parent !== this.scene)
+        this.scene.add(this.sun.target);
       const s = 60; // tight frustum around player
       this.sun.shadow.camera.left = -s;
       this.sun.shadow.camera.right = s;
@@ -173,7 +184,7 @@ export class SceneManager {
       this.sun.shadow.camera.top = s;
       this.sun.shadow.camera.bottom = -s;
       this.sun.shadow.camera.updateProjectionMatrix();
-      
+
       // Restore sun pos
       this.sun.target.position.set(0, 0, 0);
       this.sun.target.updateMatrixWorld();
@@ -181,20 +192,29 @@ export class SceneManager {
 
     // Restore OrbitControls
     this.controls.enabled = true;
-    
-    if (skierPos && isFinite(skierPos.x) && isFinite(skierPos.y) && isFinite(skierPos.z)) {
+
+    if (
+      skierPos &&
+      isFinite(skierPos.x) &&
+      isFinite(skierPos.y) &&
+      isFinite(skierPos.z)
+    ) {
       this.controls.target.copy(skierPos);
       this.camera.position.set(
         skierPos.x - 40,
         skierPos.y + 50,
-        skierPos.z + 70
+        skierPos.z + 70,
       );
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(this.controls.target);
       this.controls.update();
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
-    } else if (this._savedCamPos && isFinite(this._savedCamPos.x) && isFinite(this._savedTarget.x)) {
+    } else if (
+      this._savedCamPos &&
+      isFinite(this._savedCamPos.x) &&
+      isFinite(this._savedTarget.x)
+    ) {
       this.camera.position.copy(this._savedCamPos);
       this.controls.target.copy(this._savedTarget);
       this.camera.up.set(0, 1, 0);
@@ -226,13 +246,19 @@ export class SceneManager {
   updateSkierCamera(targetPos, lookAtPos, dt, upVector = null, fov = null) {
     if (!this._skierMode) return;
 
-    if (!isFinite(targetPos.x) || !isFinite(targetPos.y) || !isFinite(targetPos.z) ||
-        !isFinite(lookAtPos.x) || !isFinite(lookAtPos.y) || !isFinite(lookAtPos.z)) {
+    if (
+      !isFinite(targetPos.x) ||
+      !isFinite(targetPos.y) ||
+      !isFinite(targetPos.z) ||
+      !isFinite(lookAtPos.x) ||
+      !isFinite(lookAtPos.y) ||
+      !isFinite(lookAtPos.z)
+    ) {
       return;
     }
 
     this.camera.position.copy(targetPos);
-    
+
     if (!this._currentLookAt) this._currentLookAt = lookAtPos.clone();
     this._currentLookAt.copy(lookAtPos);
 
@@ -264,12 +290,12 @@ export class SceneManager {
   /** Set time of day in hours (6.0 = Dawn, 12.0 = Noon, 17.5 = Golden Hour, 19.5 = Sunset, 22.0 = Night) */
   setTimeOfDay(hours) {
     this.timeOfDay = THREE.MathUtils.clamp(hours, 6, 23.5);
-    
+
     // Map hours (6 to 23.5) to sun elevation angle and azimuth
     // 6.0 = sun at horizon (0 rad), 13.0 = zenith peak, 19.5 = setting horizon
     const dayProgress = (this.timeOfDay - 6) / 14; // 0 at dawn, 0.5 at noon, 1 at dusk
     const sunAngle = Math.PI * THREE.MathUtils.clamp(dayProgress, 0, 1);
-    
+
     // Sun position calculations (orbiting east to west)
     const distance = 1100;
     const sunY = Math.sin(sunAngle) * distance;
@@ -282,15 +308,35 @@ export class SceneManager {
     this.sun.target.updateMatrixWorld();
 
     // Color Interpolations based on time of day
-    let sunColor, sunIntensity, skyHorizonColor, skyTopColor, hemiSkyColor, hemiGroundColor, fogColor, fogDensity, exposure;
+    let sunColor,
+      sunIntensity,
+      skyHorizonColor,
+      skyTopColor,
+      hemiSkyColor,
+      hemiGroundColor,
+      fogColor,
+      fogDensity,
+      exposure;
 
     if (this.timeOfDay < 8.0) {
       // Dawn / Early Morning
       const t = (this.timeOfDay - 6.0) / 2.0;
-      sunColor = new THREE.Color().lerpColors(new THREE.Color(0xff8c42), new THREE.Color(0xffd194), t);
+      sunColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xff8c42),
+        new THREE.Color(0xffd194),
+        t,
+      );
       sunIntensity = THREE.MathUtils.lerp(1.2, 2.2, t);
-      skyHorizonColor = new THREE.Color().lerpColors(new THREE.Color(0xd97736), new THREE.Color(0x7fb8e6), t);
-      skyTopColor = new THREE.Color().lerpColors(new THREE.Color(0x1a2b4c), new THREE.Color(0x0f2b5c), t);
+      skyHorizonColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xd97736),
+        new THREE.Color(0x7fb8e6),
+        t,
+      );
+      skyTopColor = new THREE.Color().lerpColors(
+        new THREE.Color(0x1a2b4c),
+        new THREE.Color(0x0f2b5c),
+        t,
+      );
       hemiSkyColor = new THREE.Color(0x7fb8e6);
       hemiGroundColor = new THREE.Color(0x3a4835);
       fogColor = skyHorizonColor.clone();
@@ -299,7 +345,11 @@ export class SceneManager {
     } else if (this.timeOfDay < 16.5) {
       // High Alpine Noon
       const t = (this.timeOfDay - 8.0) / 8.5;
-      sunColor = new THREE.Color().lerpColors(new THREE.Color(0xfff1df), new THREE.Color(0xffffff), t < 0.5 ? t * 2 : (1 - t) * 2);
+      sunColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xfff1df),
+        new THREE.Color(0xffffff),
+        t < 0.5 ? t * 2 : (1 - t) * 2,
+      );
       sunIntensity = 2.4;
       skyHorizonColor = new THREE.Color(0x4a8bb8);
       skyTopColor = new THREE.Color(0x0b1a3d);
@@ -311,10 +361,22 @@ export class SceneManager {
     } else if (this.timeOfDay < 18.5) {
       // Golden Hour (Low warm dramatic golden sun, rich sky horizon, bright snow fill)
       const t = (this.timeOfDay - 16.5) / 2.0;
-      sunColor = new THREE.Color().lerpColors(new THREE.Color(0xffe8c2), new THREE.Color(0xffa852), t);
+      sunColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xffe8c2),
+        new THREE.Color(0xffa852),
+        t,
+      );
       sunIntensity = 2.8; // Rich warm direct sunlight
-      skyHorizonColor = new THREE.Color().lerpColors(new THREE.Color(0x4a8bb8), new THREE.Color(0xe58b54), t);
-      skyTopColor = new THREE.Color().lerpColors(new THREE.Color(0x0b1a3d), new THREE.Color(0x18244d), t);
+      skyHorizonColor = new THREE.Color().lerpColors(
+        new THREE.Color(0x4a8bb8),
+        new THREE.Color(0xe58b54),
+        t,
+      );
+      skyTopColor = new THREE.Color().lerpColors(
+        new THREE.Color(0x0b1a3d),
+        new THREE.Color(0x18244d),
+        t,
+      );
       hemiSkyColor = new THREE.Color(0x70a8fa);
       hemiGroundColor = new THREE.Color(0xc0d8f0); // Bright snow-reflective fill keeping white snow brilliant
       fogColor = skyHorizonColor.clone();
@@ -323,10 +385,22 @@ export class SceneManager {
     } else if (this.timeOfDay < 20.5) {
       // Alpenglow / Sunset Dusk
       const t = (this.timeOfDay - 18.5) / 2.0;
-      sunColor = new THREE.Color().lerpColors(new THREE.Color(0xff7733), new THREE.Color(0xaa4466), t);
+      sunColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xff7733),
+        new THREE.Color(0xaa4466),
+        t,
+      );
       sunIntensity = THREE.MathUtils.lerp(2.2, 0.8, t);
-      skyHorizonColor = new THREE.Color().lerpColors(new THREE.Color(0xe07a48), new THREE.Color(0x6b3064), t);
-      skyTopColor = new THREE.Color().lerpColors(new THREE.Color(0x1a244d), new THREE.Color(0x090c24), t);
+      skyHorizonColor = new THREE.Color().lerpColors(
+        new THREE.Color(0xe07a48),
+        new THREE.Color(0x6b3064),
+        t,
+      );
+      skyTopColor = new THREE.Color().lerpColors(
+        new THREE.Color(0x1a244d),
+        new THREE.Color(0x090c24),
+        t,
+      );
       hemiSkyColor = new THREE.Color(0x818cf8);
       hemiGroundColor = new THREE.Color(0x1e1b2e);
       fogColor = skyHorizonColor.clone();
@@ -364,32 +438,32 @@ export class SceneManager {
     this.scene.fog.density = fogDensity;
 
     // Update dynamic sky mesh and cached sky reflection state
-    this._updateSkyGradient(horizonColorSky => skyHorizonColor, skyTopColor);
+    this._updateSkyGradient((horizonColorSky) => skyHorizonColor, skyTopColor);
     this._envParams = {
       horizonColor: skyHorizonColor.clone(),
       topColor: skyTopColor.clone(),
       groundColor: hemiGroundColor.clone(),
       sunColor: sunColor.clone(),
-      sunIntensity
+      sunIntensity,
     };
     this._scheduleEnvironmentUpdate();
   }
 
   setLightingPreset(presetName) {
     switch (presetName) {
-      case 'golden':
+      case "golden":
         this.setTimeOfDay(17.5);
         break;
-      case 'noon':
+      case "noon":
         this.setTimeOfDay(12.0);
         break;
-      case 'sunset':
+      case "sunset":
         this.setTimeOfDay(19.2);
         break;
-      case 'night':
+      case "night":
         this.setTimeOfDay(22.0);
         break;
-      case 'dawn':
+      case "dawn":
         this.setTimeOfDay(7.0);
         break;
       default:
@@ -398,19 +472,21 @@ export class SceneManager {
   }
 
   _getSunOffsetVector() {
-    return this.sunOffset ? this.sunOffset.clone().normalize().multiplyScalar(150) : new THREE.Vector3(80, 120, 60);
+    return this.sunOffset
+      ? this.sunOffset.clone().normalize().multiplyScalar(150)
+      : new THREE.Vector3(80, 120, 60);
   }
 
   _buildSky() {
     const skyGeo = new THREE.SphereGeometry(2600, 32, 32);
     const pos = skyGeo.attributes.position;
     const skyColors = new Float32Array(pos.count * 3);
-    skyGeo.setAttribute('color', new THREE.BufferAttribute(skyColors, 3));
+    skyGeo.setAttribute("color", new THREE.BufferAttribute(skyColors, 3));
 
     const skyMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       side: THREE.BackSide,
-      fog: false
+      fog: false,
     });
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyMesh);
@@ -421,11 +497,14 @@ export class SceneManager {
 
     const envGeo = new THREE.SphereGeometry(100, 24, 24);
     const pos = envGeo.attributes.position;
-    envGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+    envGeo.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3),
+    );
     const envMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       side: THREE.BackSide,
-      fog: false
+      fog: false,
     });
     this._envSkyMesh = new THREE.Mesh(envGeo, envMat);
     this._envScene.add(this._envSkyMesh);
@@ -455,10 +534,16 @@ export class SceneManager {
   }
 
   _updateEnvironment(force = false) {
-    if (!this._pmremGenerator || !this._envParams || !this.renderer.hasInitialized()) return;
+    if (
+      !this._pmremGenerator ||
+      !this._envParams ||
+      !this.renderer.hasInitialized()
+    )
+      return;
     if (!force && !this.renderer) return;
 
-    const { horizonColor, topColor, groundColor, sunColor, sunIntensity } = this._envParams;
+    const { horizonColor, topColor, groundColor, sunColor, sunIntensity } =
+      this._envParams;
     const pos = this._envSkyMesh.geometry.attributes.position;
     const colors = this._envSkyMesh.geometry.attributes.color;
     const tmp = this._tmpEnvColor;
@@ -469,19 +554,31 @@ export class SceneManager {
       if (ny >= 0) {
         tmp.lerpColors(horizonColor, topColor, Math.pow(ny, 0.65));
       } else {
-        tmp.lerpColors(horizonColor, lowerGround, Math.min(1, Math.pow(-ny, 0.65)));
+        tmp.lerpColors(
+          horizonColor,
+          lowerGround,
+          Math.min(1, Math.pow(-ny, 0.65)),
+        );
       }
       colors.setXYZ(i, tmp.r, tmp.g, tmp.b);
     }
     colors.needsUpdate = true;
 
-    const sunDir = this.sunOffset ? this.sunOffset.clone().normalize().multiplyScalar(85) : new THREE.Vector3(40, 60, 40);
+    const sunDir = this.sunOffset
+      ? this.sunOffset.clone().normalize().multiplyScalar(85)
+      : new THREE.Vector3(40, 60, 40);
     this._envSunMesh.position.copy(sunDir);
     const sunBoost = Math.max(0.75, sunIntensity * 1.35);
     this._envSunMesh.material.color.copy(sunColor).multiplyScalar(sunBoost);
 
     const prevRT = this._envRT;
-    const nextRT = this._pmremGenerator.fromScene(this._envScene, 0.015, 0.5, 250, { size: 128 });
+    const nextRT = this._pmremGenerator.fromScene(
+      this._envScene,
+      0.015,
+      0.5,
+      250,
+      { size: 128 },
+    );
     this.scene.environment = nextRT.texture;
     this._envRT = nextRT;
     this._lastEnvBakeTime = performance.now();
@@ -492,9 +589,10 @@ export class SceneManager {
     if (!this.skyMesh) return;
     const pos = this.skyMesh.geometry.attributes.position;
     const colors = this.skyMesh.geometry.attributes.color;
-    
+
     // Evaluate colors if passed as vectors/colors
-    const hCol = typeof horizonColor === 'function' ? horizonColor() : horizonColor;
+    const hCol =
+      typeof horizonColor === "function" ? horizonColor() : horizonColor;
     const tCol = topColor;
 
     for (let i = 0; i < pos.count; i++) {
