@@ -378,83 +378,83 @@ export const TOOLS = {
     },
   },
 
-  jump: {
-    name: 'Ski Jump',
-    icon: ICONS.jump,
-    color: '#f43f5e',
+  moguls: {
+    name: 'Moguls',
+    icon: ICONS.moguls,
+    color: '#38bdf8',
     cursor: 'crosshair',
     isBrush: true,
     category: 'Features',
-    _startX: null,
-    _startZ: null,
-    _startH: null,
-    apply(heightmap, res, cx, cz, radius, strength, isStart) {
-      const ci = Math.round(cz) * res + Math.round(cx);
+    apply(heightmap, res, cx, cz, radius, strength, isStart, noiseAmount = 0.2, snowmap) {
+      const rSmooth = 3;
+      const minX = Math.max(0, Math.floor(cx - radius));
+      const maxX = Math.min(res - 1, Math.ceil(cx + radius));
+      const minZ = Math.max(0, Math.floor(cz - radius));
+      const maxZ = Math.min(res - 1, Math.ceil(cz + radius));
 
-      if (isStart || this._startX === null) {
-        this._startX = cx;
-        this._startZ = cz;
-        this._startH = heightmap[ci] ?? 0;
+      const padMinX = Math.max(0, minX - rSmooth);
+      const padMaxX = Math.min(res - 1, maxX + rSmooth);
+      const padMinZ = Math.max(0, minZ - rSmooth);
+      const padMaxZ = Math.min(res - 1, maxZ + rSmooth);
+      const padW = padMaxX - padMinX + 1;
+      const padH = padMaxZ - padMinZ + 1;
+
+      // Snapshot local patch so base slope estimation is unaffected by in-progress writes
+      const patch = new Float32Array(padW * padH);
+      for (let gz = padMinZ; gz <= padMaxZ; gz++) {
+        const srcRow = gz * res + padMinX;
+        const dstRow = (gz - padMinZ) * padW;
+        patch.set(heightmap.subarray(srcRow, srcRow + padW), dstRow);
       }
 
-      const dirX = cx - this._startX;
-      const dirZ = cz - this._startZ;
-      const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
-
-      if (dirLen < 1.0) return;
-
-      const ndx = dirX / dirLen;
-      const ndz = dirZ / dirLen;
-      const perpX = -ndz;
-      const perpZ = ndx;
-
-      const currentH = heightmap[ci] ?? 0;
+      // Equilateral hexagonal mogul lattice (~5.5 grid cells spacing peak-to-peak)
+      const mogulSpacing = 5.5;
+      const freq = (4.0 * Math.PI / Math.sqrt(3.0)) / mogulSpacing;
+      const bumpAmp = strength * 1.65;
 
       applyBrush(heightmap, res, cx, cz, radius, (i, falloff) => {
         const x = i % res;
         const z = Math.floor(i / res);
 
-        const px = x - this._startX;
-        const pz = z - this._startZ;
-
-        const along = px * ndx + pz * ndz;
-        const across = px * perpX + pz * perpZ;
-
-        // Normalized cross-section position: -1 to 1 across the jump width
-        const crossT = across / radius;
-
-        if (Math.abs(crossT) > 1.2) return;
-
-        // Create a flat surface that drops off smoothly at the edges
-        let crossFalloff = 1.0;
-        const flatWidth = 0.5;
-        if (Math.abs(crossT) > flatWidth) {
-           const edgeT = (Math.abs(crossT) - flatWidth) / (1.0 - flatWidth);
-           // Smoothstep for the steep dropoff
-           crossFalloff = 1.0 - (edgeT * edgeT * (3 - 2 * edgeT));
+        // Compute underlying slope base height over ~1 mogul wavelength so repeated brushing never creates spikes
+        let sum = 0;
+        let count = 0;
+        const lxCenter = x - padMinX;
+        const lzCenter = z - padMinZ;
+        for (let dz = -rSmooth; dz <= rSmooth; dz += 2) {
+          const pz = lzCenter + dz;
+          if (pz < 0 || pz >= padH) continue;
+          const rowOff = pz * padW;
+          for (let dx = -rSmooth; dx <= rSmooth; dx += 2) {
+            const px = lxCenter + dx;
+            if (px >= 0 && px < padW) {
+              sum += patch[rowOff + px];
+              count++;
+            }
+          }
         }
-        if (crossFalloff <= 0) return;
+        const baseH = count > 0 ? sum / count : patch[lzCenter * padW + lxCenter];
 
-        // We want the kicker to form along the drag line (from 0 to dirLen)
-        if (along < -radius) return;
-        
-        let t = Math.max(0, Math.min(1, along / dirLen));
+        // Organic warp so zipper lines wind naturally down the fall line
+        const warpAmount = 0.65 + noiseAmount * 1.1;
+        const warpX = fbm(x * 0.14 + 3.1, z * 0.14 + 7.4, 2, 2.0, 0.5) * warpAmount;
+        const warpZ = fbm(x * 0.14 + 41.7, z * 0.14 + 19.2, 2, 2.0, 0.5) * warpAmount;
 
-        // The base slope of the jump (straight line from start to end)
-        const baseSlopeH = this._startH + t * (currentH - this._startH);
+        const u = (x + warpX) * freq;
+        const v = (z + warpZ) * freq;
+        const halfU = u * 0.5;
+        const rt3V = 0.8660254 * v;
 
-        // The kicker curve: dips slightly, then curves up exponentially
-        // We use strength to define the max height of the kicker lip
-        const kickerLipH = strength * 25.0; 
-        
-        // A simple polynomial for the kicker lip: y = 2*t^3 - t
-        // Creates a slight swoop down before kicking up hard at t=1
-        const curve = 2.0 * Math.pow(t, 3) - 1.0 * t;
+        // Hexagonal dome sum in [-1.5, 3.0] -> normalize to [-0.5, 1.0] (mean 0 across troughs & peaks)
+        const hex = (Math.cos(u) + Math.cos(-halfU + rt3V) + Math.cos(-halfU - rt3V)) / 3.0;
+        const ampNoise = 1.0 + fbm(x * 0.25 + 88.0, z * 0.25 + 12.0, 2, 2.0, 0.5) * noiseAmount * 0.45;
+        const targetH = baseH + hex * bumpAmp * ampNoise;
 
-        const targetH = baseSlopeH + Math.max(0, curve) * kickerLipH + Math.min(0, curve) * kickerLipH * 0.3;
+        heightmap[i] += (targetH - heightmap[i]) * falloff * 0.42;
 
-        // Blend the terrain strongly into the flat kicker profile
-        heightmap[i] += (targetH - heightmap[i]) * falloff * crossFalloff * 0.5;
+        if (snowmap) {
+          snowmap[i] = Math.max(snowmap[i], Math.min(1.0, falloff * 1.15));
+        }
       });
     },
   },
@@ -627,73 +627,96 @@ export const TOOLS = {
     _dirX: 0,
     _dirZ: 1,
     _locked: false,
-    _startX: null,
-    _startZ: null,
-    apply(heightmap, res, cx, cz, radius, strength, isStart, noiseAmount, snowmap) {
-      if (isStart) {
+    apply(heightmap, res, cx, cz, radius, strength, isStart, noiseAmount = 0.2, snowmap) {
+      if (isStart || this._startX === null) {
         this._startX = cx;
         this._startZ = cz;
         this._locked = false;
+
+        // Auto-align triangular spines down the local terrain fall line so holding in one spot works immediately
+        const step = Math.max(2, Math.min(8, Math.round(radius * 0.35)));
+        const gx0 = Math.max(0, Math.round(cx) - step);
+        const gx1 = Math.min(res - 1, Math.round(cx) + step);
+        const gz0 = Math.max(0, Math.round(cz) - step);
+        const gz1 = Math.min(res - 1, Math.round(cz) + step);
+        const gzc = Math.max(0, Math.min(res - 1, Math.round(cz)));
+        const gxc = Math.max(0, Math.min(res - 1, Math.round(cx)));
+
+        const slopeX = (heightmap[gzc * res + gx1] ?? 0) - (heightmap[gzc * res + gx0] ?? 0);
+        const slopeZ = (heightmap[gz1 * res + gxc] ?? 0) - (heightmap[gz0 * res + gxc] ?? 0);
+        const slopeLen = Math.hypot(slopeX, slopeZ);
+
+        if (slopeLen > 0.08) {
+          this._dirX = slopeX / slopeLen;
+          this._dirZ = slopeZ / slopeLen;
+          this._locked = true;
+        } else {
+          this._dirX = 0;
+          this._dirZ = 1;
+        }
       }
 
-      // Lock direction once we have enough drag distance
+      // On flat terrain, allow optional drag to rotate ridge direction once dragged
       if (!this._locked && this._startX !== null) {
         const dx = cx - this._startX;
         const dz = cz - this._startZ;
-        const len = Math.sqrt(dx * dx + dz * dz);
-        if (len > 4) {
-          // Ridges run along drag direction, wave is perpendicular
-          this._dirX = -dz / len;
-          this._dirZ = dx / len;
+        const len = Math.hypot(dx, dz);
+        if (len > 3.0) {
+          this._dirX = dx / len;
+          this._dirZ = dz / len;
           this._locked = true;
         }
       }
 
-        // Calculate perpendicular axis to the drag
-        const perpX = this._dirX;
-        const perpZ = this._dirZ;
-        // Calculate axis along the drag
-        const alongX = -perpZ;
-        const alongZ = perpX;
+      const alongX = this._dirX;
+      const alongZ = this._dirZ;
+      const perpX = -alongZ;
+      const perpZ = alongX;
 
-        applyBrush(heightmap, res, cx, cz, radius, (i, falloff) => {
-          const x = i % res;
-          const z = Math.floor(i / res);
+      const r = Math.ceil(radius);
+      const gx = Math.round(cx);
+      const gz = Math.round(cz);
+      const spineSpacing = Math.max(6.5, radius * 0.72);
+      const rimWidth = Math.max(1.5, radius * 0.22);
 
-          // Project onto both axes to create a grid of pillars
-          const projCross = x * perpX + z * perpZ;
-          const projAlong = x * alongX + z * alongZ;
+      for (let dz = -r; dz <= r; dz++) {
+        const z = gz + dz;
+        if (z < 0 || z >= res) continue;
+        const rowOff = z * res;
 
-          const ridgeSpacing = 22.0;
-          const waveCross = Math.sin(projCross / ridgeSpacing * Math.PI);
-          const waveAlong = Math.sin(projAlong / ridgeSpacing * Math.PI);
+        for (let dx = -r; dx <= r; dx++) {
+          const x = gx + dx;
+          if (x < 0 || x >= res) continue;
 
-          // Combining waves on both axes creates individual cuboid columns
-          const combined = Math.max(0, waveCross) * Math.max(0, waveAlong);
+          const dist = Math.hypot(dx, dz);
+          if (dist > radius) continue;
 
-          // Steep but slightly more natural sides
-          const steep = Math.pow(combined, 0.12);
+          const along = dx * alongX + dz * alongZ;
+          const across = dx * perpX + dz * perpZ;
 
-          // Flat-top logic
-          const topNoise = fbm(x * 0.3, z * 0.3, 2, 2.0, 0.5);
-          const topCap = 0.9 + topNoise * 0.06;
-          const flat = Math.min(steep, topCap);
+          // Subtle organic wind/flute curve along the ridge crest
+          const warp = fbm(x * 0.12, z * 0.12, 2, 2.0, 0.5) * spineSpacing * (0.12 + noiseAmount * 0.25);
+          const u = (across + warp) / spineSpacing;
 
-          // Ledges / Banding
-          const banding = Math.floor(steep * 8) / 8;
-          let spine = flat * 0.75 + banding * 0.25;
+          // Sharp triangle wave: 1.0 along spine crests, 0.0 in V-troughs
+          const tri = Math.max(0, 1.0 - 2.0 * Math.abs(u - Math.round(u)));
 
-          // Blocky noise
-          const n = fbm(x * 0.2, z * 0.2, 3, 2.0, 0.5);
-          spine *= (0.8 + n * 0.4);
+          // Taper along spine ends & cleanly at outer brush rim without rounding off the triangular peaks
+          const longFade = Math.max(0, 1.0 - Math.pow(Math.abs(along) / Math.max(1.0, radius), 1.45));
+          const edgeFade = Math.min(1.0, (radius - dist) / rimWidth);
+          const spineProfile = tri * longFade * edgeFade;
 
-          // Height output
-          heightmap[i] += strength * falloff * (0.05 + spine * 4.0);
+          const ridgeNoise = 1.0 + fbm(x * 0.24 + 17.0, z * 0.24 + 31.0, 2, 2.0, 0.5) * noiseAmount * 0.35;
+          const i = rowOff + x;
+          heightmap[i] += strength * 3.4 * spineProfile * ridgeNoise;
 
-        if (snowmap) {
-          snowmap[i] = Math.max(snowmap[i], spine * falloff);
+          // Dust crisp ridge crests with snow while leaving sheer triangular flanks open to natural rock/snow shading
+          if (snowmap && tri > 0.55) {
+            const crestSnow = ((tri - 0.55) / 0.45) * longFade * edgeFade;
+            snowmap[i] = Math.max(snowmap[i], Math.min(1.0, crestSnow * 0.9));
+          }
         }
-      });
+      }
     }
   },
 

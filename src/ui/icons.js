@@ -44,6 +44,7 @@ export const ICONS = {
   erode: svg('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'),
   flatten: svg('<rect x="4" y="10" width="16" height="4" rx="1"/><line x1="2" y1="18" x2="22" y2="18"/>'),
   ramp: svg('<polygon points="3 19 21 7 21 19 3 19"/>'),
+  moguls: svg('<path d="M2 18c1.8-4 4.2-4 6 0s4.2 4 6 0 4.2-4 6 0"/><path d="M4 12c1.8-3.8 4.2-3.8 6 0s4.2 3.8 6 0 3.2-3.2 5-1"/><path d="M3 6.5c1.6-2.8 3.8-2.8 5.4 0s3.8 2.8 5.4 0"/>'),
   jump: svg('<path d="M3 19h8l5-5"/><path d="M14 11c2.5-2.5 5-3 7-3"/><polyline points="18 5.5 21 8 18.5 11"/>'),
   skiTrail: svg('<path d="M7 3c5 4 5 8 0 11s-5 6 0 7"/><path d="M14 3c5 4 5 8 0 11s-5 6 0 7"/>'),
   halfpipe: svg('<path d="M3 6v7a9 7 0 0 0 18 0V6"/><line x1="3" y1="6" x2="6" y2="6"/><line x1="18" y1="6" x2="21" y2="6"/>'),
