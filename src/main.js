@@ -275,10 +275,8 @@ const skeletonSafetyTimer = setTimeout(() => ui.finishLoading(), 2500);
 terrain.addOnInitListener((msg) => {
   if (firstInit) {
     firstInit = false;
-    clearTimeout(skeletonSafetyTimer);
     generateInitialFoliage();
     snowGlints.refresh();
-    ui.finishLoading();
   } else if (msg && msg.type === 'preset_done') {
     generateInitialFoliage(msg.preset);
     water.updateDepthMap();
@@ -757,6 +755,7 @@ const aimNDC = new THREE.Vector2(0, 0);
 const tourCamPos = new THREE.Vector3();
 const tourLookTarget = new THREE.Vector3();
 
+let hasRenderedFirstFrame = false;
 function animate() {
   requestAnimationFrame(animate);
   const dt = scene.getDelta();
@@ -931,6 +930,11 @@ function animate() {
   }
 
   scene.render();
+  if (!hasRenderedFirstFrame) {
+    hasRenderedFirstFrame = true;
+    clearTimeout(skeletonSafetyTimer);
+    ui.finishLoading();
+  }
 }
 animate();
 

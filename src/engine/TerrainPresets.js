@@ -15,8 +15,8 @@ export const TERRAIN_PRESETS = [
     name: "Pillow Factory",
     icon: ICONS.pillows,
     description:
-      "Stepped snow-covered pillow peaks with deep powder cushions",
-    seaLevel: 1,
+      "Steep alpine face covered in triangular spine ridges and deep powder pillows",
+    seaLevel: 0,
     snowPack: 98,
     baseElevation: 0,
   },
