@@ -8,6 +8,13 @@
       content="GnarScaper — A SimCity 4-inspired 3D terrain editor. Sculpt mountains, carve valleys, create lakes and rivers in real time."
     />
     <title>GnarScaper — Create and ski your own gnarscapes</title>
+    <script>
+      try {
+        if (localStorage.getItem('gnarscaper-theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (_) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,7 +25,90 @@
   </head>
   <body>
     <canvas id="canvas"></canvas>
-    <div id="sidebar"></div>
+    <div id="topbar" class="is-loading" aria-busy="true">
+      <div class="topbar-skeleton" aria-hidden="true">
+        <div class="skeleton-brush-group">
+          <div class="skeleton-brush-item">
+            <div class="skeleton-line skeleton-shimmer" style="width:74px; height:10px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="flex:1; height:12px;"></div>
+          </div>
+          <div class="skeleton-brush-item">
+            <div class="skeleton-line skeleton-shimmer" style="width:62px; height:10px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="flex:1; height:12px;"></div>
+          </div>
+          <div class="skeleton-brush-item">
+            <div class="skeleton-line skeleton-shimmer" style="width:78px; height:10px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="flex:1; height:12px;"></div>
+          </div>
+        </div>
+        <div class="skeleton-actions-group">
+          <div class="skeleton-btn skeleton-shimmer" style="width:108px;"></div>
+          <div class="skeleton-btn skeleton-shimmer" style="width:104px;"></div>
+        </div>
+      </div>
+    </div>
+    <div id="sidebar" class="is-loading" aria-busy="true">
+      <div class="sidebar-skeleton" aria-hidden="true">
+        <div class="skeleton-mobile-only">
+          <div class="skeleton-grab skeleton-shimmer"></div>
+          <div class="skeleton-strip">
+            <div class="skeleton-pill skeleton-shimmer" style="width:68px; height:28px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="width:62px; height:28px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="width:74px; height:28px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="width:64px; height:28px;"></div>
+            <div class="skeleton-pill skeleton-shimmer" style="width:70px; height:28px;"></div>
+          </div>
+        </div>
+        <div class="skeleton-desktop-only">
+          <div class="skeleton-logo-row">
+            <div class="skeleton-box skeleton-shimmer" style="width:24px; height:24px; border-radius:6px;"></div>
+            <div class="skeleton-line skeleton-shimmer" style="width:118px; height:18px;"></div>
+          </div>
+          <div class="skeleton-switch-row skeleton-shimmer"></div>
+          <div class="divider"></div>
+          <div class="skeleton-line skeleton-shimmer" style="width:48px; height:9px; margin:4px 0 6px;"></div>
+          <div class="skeleton-cat-row">
+            <div class="skeleton-line skeleton-shimmer" style="width:52px; height:8px;"></div>
+          </div>
+          <div class="tool-grid">
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+          </div>
+          <div class="skeleton-cat-row">
+            <div class="skeleton-line skeleton-shimmer" style="width:46px; height:8px;"></div>
+          </div>
+          <div class="tool-grid">
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+          </div>
+          <div class="skeleton-cat-row">
+            <div class="skeleton-line skeleton-shimmer" style="width:68px; height:8px;"></div>
+          </div>
+          <div class="tool-grid">
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+          </div>
+          <div class="skeleton-cat-row">
+            <div class="skeleton-line skeleton-shimmer" style="width:46px; height:8px;"></div>
+          </div>
+          <div class="tool-grid">
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+          </div>
+          <div class="skeleton-cat-row">
+            <div class="skeleton-line skeleton-shimmer" style="width:58px; height:8px;"></div>
+          </div>
+          <div class="tool-grid">
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+            <div class="skeleton-tool-card skeleton-shimmer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

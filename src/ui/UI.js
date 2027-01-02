@@ -313,10 +313,13 @@ export class UI {
     sidebar.appendChild(sheetToggle);
     setSheetOpen(false);
 
-    // Create topbar
-    const topbar = document.createElement('div');
-    topbar.id = 'topbar';
-    document.body.appendChild(topbar);
+    // Reuse pre-rendered topbar (with skeleton loader) or create if missing
+    let topbar = document.getElementById('topbar');
+    if (!topbar) {
+      topbar = document.createElement('div');
+      topbar.id = 'topbar';
+      document.body.appendChild(topbar);
+    }
 
     // Actions container (right side)
     const topbarActions = document.createElement('div');
@@ -1240,6 +1243,21 @@ export class UI {
       sidebar.classList.remove('mobile-expanded');
       document.body.classList.remove('mobile-sheet-open');
     }
+  }
+
+  /** Swap initial nav skeleton placeholders out for interactive UI controls */
+  finishLoading() {
+    const sidebar = document.getElementById('sidebar');
+    const topbar = document.getElementById('topbar');
+
+    [sidebar, topbar].forEach((el) => {
+      if (!el || !el.classList.contains('is-loading')) return;
+      el.classList.remove('is-loading');
+      el.removeAttribute('aria-busy');
+      el.classList.add('ui-loaded');
+    });
+
+    document.querySelectorAll('.sidebar-skeleton, .topbar-skeleton').forEach((sk) => sk.remove());
   }
 
   updateSkierSpeed(speed, isClimbing = false, elevation = 0) {

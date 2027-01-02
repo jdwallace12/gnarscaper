@@ -271,11 +271,14 @@ function generateInitialFoliage(presetId = null) {
 }
 
 let firstInit = true;
+const skeletonSafetyTimer = setTimeout(() => ui.finishLoading(), 2500);
 terrain.addOnInitListener((msg) => {
   if (firstInit) {
     firstInit = false;
+    clearTimeout(skeletonSafetyTimer);
     generateInitialFoliage();
     snowGlints.refresh();
+    ui.finishLoading();
   } else if (msg && msg.type === 'preset_done') {
     generateInitialFoliage(msg.preset);
     water.updateDepthMap();
