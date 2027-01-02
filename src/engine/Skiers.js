@@ -571,16 +571,24 @@ export class Skiers {
         continue;
       }
 
-      // Compute gradient using wider sampling (3-cell radius) to smooth over rough terrain
+      // Compute smoothed multi-radius gradient to glide smoothly over pillows/spines without snapping
       const cellSize = size / (res - 1);
-      const sampleR = 3; // sample radius in grid cells
-      const hL = this.terrain.getHeight(Math.max(0, gx - sampleR), gz);
-      const hR = this.terrain.getHeight(Math.min(res - 1, gx + sampleR), gz);
-      const hU = this.terrain.getHeight(gx, Math.max(0, gz - sampleR));
-      const hD = this.terrain.getHeight(gx, Math.min(res - 1, gz + sampleR));
+      const r1 = 3;
+      const gX1 = (this.terrain.getHeight(Math.min(res - 1, gx + r1), gz) - this.terrain.getHeight(Math.max(0, gx - r1), gz)) / (2 * r1 * cellSize);
+      const gZ1 = (this.terrain.getHeight(gx, Math.min(res - 1, gz + r1)) - this.terrain.getHeight(gx, Math.max(0, gz - r1))) / (2 * r1 * cellSize);
 
-      const gradX = (hR - hL) / (2 * sampleR * cellSize);
-      const gradZ = (hD - hU) / (2 * sampleR * cellSize);
+      const r2 = 6;
+      const gX2 = (this.terrain.getHeight(Math.min(res - 1, gx + r2), gz) - this.terrain.getHeight(Math.max(0, gx - r2), gz)) / (2 * r2 * cellSize);
+      const gZ2 = (this.terrain.getHeight(gx, Math.min(res - 1, gz + r2)) - this.terrain.getHeight(gx, Math.max(0, gz - r2))) / (2 * r2 * cellSize);
+
+      let gradX = gX1 * 0.55 + gX2 * 0.45;
+      let gradZ = gZ1 * 0.55 + gZ2 * 0.45;
+      const rawGradMag = Math.hypot(gradX, gradZ);
+      if (rawGradMag > 1.6) {
+        const sScale = (1.6 + (rawGradMag - 1.6) * 0.25) / rawGradMag;
+        gradX *= sScale;
+        gradZ *= sScale;
+      }
 
       // Find nearest chairlift base first (needed to dampen gravity near bases)
       let nearestBaseDist = Infinity;
